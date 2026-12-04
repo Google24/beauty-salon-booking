@@ -1,5 +1,14 @@
 import { apiRequest } from './client'
 
+export function getRescheduleSlots(id, date, token, signal) {
+  const params = new URLSearchParams({ date })
+  return apiRequest(`/bookings/bookings/${id}/reschedule/?${params}`, { token, signal })
+}
+
+export function rescheduleBooking(id, data, token) {
+  return apiRequest(`/bookings/bookings/${id}/reschedule/`, { method: 'POST', token, data })
+}
+
 export function getSlots(masterId, serviceId, date, signal) {
   const params = new URLSearchParams({
     master: masterId,

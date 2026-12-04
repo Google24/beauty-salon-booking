@@ -298,3 +298,48 @@ def create_booking(
     )
 
     return booking
+
+
+def validate_reschedule(booking):
+    if booking.status not in (Booking.Status.NEW, Booking.Status.CONFIRMED) or booking.start_at <= timezone.now():
+        raise ValidationError({"detail": "Перенести можно только предстоящий визит."})
+
+
+@transaction.atomic
+def reschedule_booking(booking_id, *, client, start_at, workplace_id, expected_start_at):
+    booking = Booking.objects.select_for_update().get(pk=booking_id, client=client)
+    validate_reschedule(booking)
+    if booking.start_at != expected_start_at:
+        raise ValidationError({"detail": "Время визита уже изменилось. Обновите список записей."})
+
+    master = Master.objects.select_for_update().get(pk=booking.master_id)
+    workplace = Workplace.objects.select_for_update().filter(pk=workplace_id, is_active=True).first()
+    if not master.is_active or not master.user.is_active or workplace is None:
+        raise ValidationError({"detail": "Мастер или рабочее место недоступны."})
+
+    now = timezone.now()
+    if start_at <= now or start_at == booking.start_at or (
+        timezone.localdate(start_at) > timezone.localdate(now) + timedelta(days=BOOKING_WINDOW_DAYS)
+    ):
+        raise ValidationError({"start_at": "Выберите новое время в пределах 90 дней."})
+    services = [item.service for item in booking.booking_services.select_related("service")]
+    calculate_services(master, services)
+    validate_workplace_for_services(workplace, services)
+    end_at = start_at + (booking.end_at - booking.start_at)
+    validate_master_schedule(master, start_at, end_at)
+    if has_booking_conflict(
+        master_id=master.pk, workplace_id=workplace.pk, start_at=start_at,
+        end_at=end_at, exclude_booking_id=booking.pk,
+    ):
+        raise BookingConflictError()
+
+    old_start = timezone.localtime(booking.start_at)
+    booking.start_at = start_at
+    booking.end_at = end_at
+    booking.workplace = workplace
+    booking.save(update_fields=["start_at", "end_at", "workplace"])
+    BookingHistory.objects.create(
+        booking=booking, from_status=booking.status, to_status=booking.status, changed_by=client,
+        comment=f"Визит перенесён с {old_start:%d.%m.%Y %H:%M} на {timezone.localtime(start_at):%d.%m.%Y %H:%M}.",
+    )
+    return booking

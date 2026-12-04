@@ -4,6 +4,7 @@ import { NavLink } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { cancelBooking, createReview, getMyBookings } from '../api/bookings'
 import { useAuth } from '../context/AuthContext.jsx'
+import RescheduleModal from '../components/Modals/RescheduleModal'
 
 const statusLabels = {
   new: 'Новая',
@@ -23,6 +24,7 @@ function MyBookings() {
   const [actionError, setActionError] = useState('')
   const [success, setSuccess] = useState('')
   const [cancellingId, setCancellingId] = useState(null)
+  const [rescheduling, setRescheduling] = useState(null)
   const [reviewBookingId, setReviewBookingId] = useState(null)
   const [reviewRating, setReviewRating] = useState(0)
   const [reviewText, setReviewText] = useState('')
@@ -47,14 +49,7 @@ function MyBookings() {
         const bookingList = Array.isArray(data) ? data : data.results || []
 
         if (isMounted) {
-          setBookings([...bookingList].sort((first, second) => {
-            const firstFuture = new Date(first.start_at) >= new Date()
-            const secondFuture = new Date(second.start_at) >= new Date()
-            if (firstFuture !== secondFuture) return firstFuture ? -1 : 1
-            return secondFuture
-              ? new Date(first.start_at) - new Date(second.start_at)
-              : new Date(second.start_at) - new Date(first.start_at)
-          }))
+          setBookings(bookingList)
         }
       } catch {
         if (isMounted) {
@@ -178,7 +173,14 @@ function MyBookings() {
         <p className="mt-8 text-[var(--color-muted)]">У вас пока нет записей</p>
       ) : (
         <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2">
-          {bookings.map((booking) => {
+          {[...bookings].sort((first, second) => {
+            const firstTime = new Date(first.start_at).getTime()
+            const secondTime = new Date(second.start_at).getTime()
+            const firstFuture = firstTime > now
+            const secondFuture = secondTime > now
+            if (firstFuture !== secondFuture) return firstFuture ? -1 : 1
+            return firstFuture ? firstTime - secondTime : secondTime - firstTime
+          }).map((booking) => {
             const startDate = new Date(booking.start_at)
             const services = booking.services || []
             const serviceNames = services.map((service) => service.service_name).join(', ')
@@ -244,6 +246,16 @@ function MyBookings() {
                 {canCancel && (
                   <button
                     type="button"
+                    onClick={() => setRescheduling(booking)}
+                    disabled={cancellingId === booking.id}
+                    className="mt-6 min-h-11 w-full rounded-xl border border-[var(--color-plum)] px-4 py-2 text-sm font-medium text-[var(--color-plum)] hover:bg-[var(--color-ivory)] sm:mr-2 sm:w-auto"
+                  >
+                    Перенести
+                  </button>
+                )}
+                {canCancel && (
+                  <button
+                    type="button"
                     onClick={() => handleCancel(booking.id)}
                     disabled={cancellingId === booking.id}
                     className="mt-6 min-h-11 w-full rounded-xl border sm:w-auto border-[#8e3f4a] px-4 py-2 text-sm font-medium text-[#8e3f4a] transition hover:bg-[#8e3f4a] hover:text-[var(--color-white)] disabled:cursor-not-allowed disabled:opacity-60"
@@ -255,6 +267,18 @@ function MyBookings() {
             )
           })}
         </div>
+      )}
+      {rescheduling && (
+        <RescheduleModal
+          booking={rescheduling}
+          token={token}
+          onClose={() => setRescheduling(null)}
+          onSaved={(updated) => {
+            setBookings((current) => current.map((booking) => booking.id === updated.id ? updated : booking))
+            setRescheduling(null)
+            toast.success('Запись перенесена')
+          }}
+        />
       )}
       {reviewBookingId !== null && (
         <div
