@@ -16,7 +16,7 @@ from .services import (
 )
 
 
-def get_available_slots(*, master_id, service_ids, selected_date):
+def get_available_slots(*, master_id, service_ids, selected_date, booking=None):
     now = timezone.now()
     today = timezone.localdate(now)
     if not today <= selected_date <= today + timedelta(days=BOOKING_WINDOW_DAYS):
@@ -42,6 +42,9 @@ def get_available_slots(*, master_id, service_ids, selected_date):
         )
 
     total_duration, _, _ = calculate_services(master, services)
+    duration = (
+        booking.end_at - booking.start_at if booking else timedelta(minutes=total_duration)
+    )
 
     absence_exists = MasterAbsence.objects.filter(
         master=master,
@@ -88,17 +91,17 @@ def get_available_slots(*, master_id, service_ids, selected_date):
         schedule.end_time,
     )
 
-    existing_bookings = list(
-        Booking.objects.filter(
-            status__in=ACTIVE_BOOKING_STATUSES,
-            start_at__lt=shift_end,
-            end_at__gt=shift_start,
-        )
+    existing_bookings = Booking.objects.filter(
+        status__in=ACTIVE_BOOKING_STATUSES,
+        start_at__lt=shift_end,
+        end_at__gt=shift_start,
     )
+    if booking:
+        existing_bookings = existing_bookings.exclude(pk=booking.pk)
+    existing_bookings = list(existing_bookings)
 
     slots = []
     current = shift_start
-    duration = timedelta(minutes=total_duration)
 
     while current + duration <= shift_end:
         slot_end = current + duration
@@ -110,7 +113,7 @@ def get_available_slots(*, master_id, service_ids, selected_date):
             for booking in existing_bookings
         )
 
-        if current > now and not master_busy:
+        if current > now and not master_busy and (not booking or current != booking.start_at):
             free_workplace = next(
                 (
                     workplace

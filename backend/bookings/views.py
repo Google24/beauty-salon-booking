@@ -1,7 +1,7 @@
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from rest_framework import permissions, status, viewsets
+from rest_framework import permissions, serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.filters import OrderingFilter, SearchFilter
@@ -16,6 +16,16 @@ from .serializers import (
     ReviewSerializer,
 )
 from .lifecycle import change_booking_status
+from .availability import get_available_slots
+from .serializers import AvailableSlotSerializer
+from .services import reschedule_booking, validate_reschedule
+
+
+class RescheduleSerializer(serializers.Serializer):
+    start_at = serializers.DateTimeField()
+    expected_start_at = serializers.DateTimeField()
+    workplace = serializers.IntegerField(min_value=1, max_value=2**63 - 1)
+
 
 class BookingViewSet(viewsets.ModelViewSet):
     queryset = Booking.objects.all()
@@ -141,6 +151,34 @@ class BookingViewSet(viewsets.ModelViewSet):
         )
 
         serializer.save()
+
+    @action(detail=True, methods=("get", "post"), url_path="reschedule")
+    def reschedule(self, request, pk=None):
+        if request.user.role != "client" or request.user.is_superuser:
+            raise PermissionDenied("Перенос доступен только клиенту.")
+        booking = self.get_object()
+        if request.method == "GET":
+            validate_reschedule(booking)
+            selected_date = date_param(request.query_params, "date")
+            if selected_date is None:
+                raise ValidationError({"date": "Укажите дату визита."})
+            slots = get_available_slots(
+                master_id=booking.master_id,
+                service_ids=[item.service_id for item in booking.booking_services.all()],
+                selected_date=selected_date,
+                booking=booking,
+            )
+            return Response(AvailableSlotSerializer(slots, many=True).data)
+
+        payload = RescheduleSerializer(data=request.data)
+        payload.is_valid(raise_exception=True)
+        booking = reschedule_booking(
+            booking.pk, client=request.user,
+            start_at=payload.validated_data["start_at"],
+            expected_start_at=payload.validated_data["expected_start_at"],
+            workplace_id=payload.validated_data["workplace"],
+        )
+        return Response(BookingSerializer(booking).data)
 
     @action(detail=True, methods=("post",), url_path="cancel")
     def cancel(self, request, pk=None):

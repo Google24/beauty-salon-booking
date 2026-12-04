@@ -122,6 +122,38 @@ class SalonJourneysTests(APITestCase):
         chair = Workplace.objects.create(name="Кресло", workplace_type=Workplace.WorkplaceType.PEDICURE_CHAIR)
         self.assertEqual(self.book(workplace=chair).status_code, 400)
 
+    def test_client_reschedules_and_conflict_preserves_original_time(self):
+        self.client.force_authenticate(self.client_user)
+        booking_id = self.book().data["id"]
+        url = self.booking_url(booking_id, "reschedule/")
+        self.client.force_authenticate(self.other_client)
+        self.assertEqual(self.book(self.visit_time(13)).status_code, 201)
+        self.assertEqual(self.client.get(url, {"date": self.now.date()}).status_code, 404)
+
+        self.client.force_authenticate(self.client_user)
+        slots = self.client.get(url, {"date": self.now.date()})
+        self.assertEqual(slots.status_code, 200, slots.data)
+        self.assertIn(self.visit_time(11, 15).isoformat(), [slot["start_at"] for slot in slots.data])
+        payload = {
+            "expected_start_at": self.visit_time().isoformat(),
+            "start_at": self.visit_time(13).isoformat(),
+            "workplace": self.workplace.pk,
+        }
+        self.assertEqual(self.client.post(url, payload, format="json").status_code, 409)
+        self.assertEqual(Booking.objects.get(pk=booking_id).start_at, self.visit_time())
+        payload["start_at"] = self.visit_time(12).isoformat()
+        response = self.client.post(url, payload, format="json")
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["id"], booking_id)
+        self.assertEqual(response.data["end_at"], self.visit_time(12, 55).isoformat())
+        self.assertEqual(response.data["total_price"], "1500.00")
+        self.assertIn(self.visit_time().isoformat(), [slot["start_at"] for slot in self.find_slots().data])
+        self.assertEqual(self.client.post(url, payload, format="json").status_code, 400)
+
+        for user in (self.master_user, self.admin):
+            self.client.force_authenticate(user)
+            self.assertEqual(self.client.get(self.booking_url(booking_id)).data["start_at"], payload["start_at"])
+
     def test_role_boundaries_and_full_visit_with_review(self):
         self.client.force_authenticate(self.client_user)
         booking_id = self.book().data["id"]
