@@ -5,6 +5,7 @@ import toast from 'react-hot-toast'
 import { cancelBooking, createReview, getMyBookings } from '../api/bookings'
 import { useAuth } from '../context/AuthContext.jsx'
 import RescheduleModal from '../components/Modals/RescheduleModal'
+import Waitlist from '../components/Waitlist'
 
 const statusLabels = {
   new: 'Новая',
@@ -268,6 +269,10 @@ function MyBookings() {
           })}
         </div>
       )}
+      <Waitlist token={token} onBooked={(booking) => {
+        setBookings((current) => [...current.filter((item) => item.id !== booking.id), booking])
+        toast.success('Запись создана')
+      }} />
       {rescheduling && (
         <RescheduleModal
           booking={rescheduling}

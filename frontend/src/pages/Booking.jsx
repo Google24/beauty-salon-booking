@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { createBooking, getSlots } from '../api/bookings'
+import { createBooking, getSlots, joinWaitlist } from '../api/bookings'
 import { getMasters } from '../api/masters'
 import { getServices } from '../api/services'
 import BookingSlots from '../components/BookingSlots'
@@ -122,6 +122,20 @@ export default function Booking() {
     }
   }
 
+  async function requestWaitlist() {
+    if (bookingLoading) return
+    setBookingLoading(true)
+    setBookingError('')
+    try {
+      await joinWaitlist({ master: Number(masterId), service: Number(serviceId), date }, token)
+      navigate('/my-bookings#waitlist')
+    } catch (error) {
+      setBookingError(getBookingError(error, 'Не удалось добавить заявку в лист ожидания.'))
+    } finally {
+      setBookingLoading(false)
+    }
+  }
+
   function changeService(value) {
     resetChoice()
     setServiceId(value)
@@ -177,6 +191,15 @@ export default function Booking() {
           user={user} loginFrom={loginFrom} onConfirm={confirmBooking}
           bookingLoading={bookingLoading} bookingError={bookingError}
         />
+      )}
+      {user?.role === 'client' && currentListing?.slots?.length === 0 && (
+        <div className="mt-5">
+          <button type="button" onClick={requestWaitlist} disabled={bookingLoading}
+            className="min-h-11 rounded-xl bg-[var(--color-plum)] px-4 py-2 font-medium text-white disabled:opacity-50">
+            Встать в лист ожидания
+          </button>
+          {bookingError && <p className="mt-2 text-[#8e3f4a]" role="alert">{bookingError}</p>}
+        </div>
       )}
     </section>
   )

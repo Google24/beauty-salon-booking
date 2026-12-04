@@ -1,5 +1,27 @@
 import { apiRequest } from './client'
 
+export function joinWaitlist(data, token) {
+  return apiRequest('/bookings/waitlist/', { method: 'POST', token, data })
+}
+
+export function getWaitlist(token, signal) {
+  return apiRequest('/bookings/waitlist/', { token, signal })
+}
+
+export function getWaitlistSlots(id, token, signal) {
+  return apiRequest(`/bookings/waitlist/${id}/slots/`, { token, signal })
+}
+
+export function confirmWaitlistSlot(id, slot, token) {
+  return apiRequest(`/bookings/waitlist/${id}/confirm/`, {
+    method: 'POST', token, data: { start_at: slot.start_at, workplace: slot.workplace_id },
+  })
+}
+
+export function leaveWaitlist(id, token) {
+  return apiRequest(`/bookings/waitlist/${id}/`, { method: 'DELETE', token })
+}
+
 export function getRescheduleSlots(id, date, token, signal) {
   const params = new URLSearchParams({ date })
   return apiRequest(`/bookings/bookings/${id}/reschedule/?${params}`, { token, signal })
