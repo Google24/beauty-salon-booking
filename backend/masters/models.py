@@ -1,7 +1,18 @@
 from django.db import models
 from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.utils import timezone
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db.models import F, Q
+
+
+def upcoming_bookings(master_id):
+    from bookings.models import Booking
+    from bookings.services import ACTIVE_BOOKING_STATUSES
+
+    return Booking.objects.filter(
+        master_id=master_id, status__in=ACTIVE_BOOKING_STATUSES, end_at__gt=timezone.now(),
+    )
 
 
 class Master(models.Model):
@@ -56,6 +67,16 @@ class Master(models.Model):
         verbose_name = "Мастер"
         verbose_name_plural = "Мастера"
         ordering = ("display_name",)
+
+    def clean(self):
+        if self.user_id and self.user.role != "master":
+            raise ValidationError({"user": "Пользователь должен иметь роль мастера."})
+        if self.pk:
+            previous = Master.objects.filter(pk=self.pk).first()
+            if previous and previous.user_id != self.user_id:
+                raise ValidationError({"user": "Пользователя существующего профиля нельзя заменить."})
+            if previous and previous.is_active and not self.is_active and upcoming_bookings(self.pk).exists():
+                raise ValidationError({"is_active": "Сначала обработайте незавершённые визиты мастера."})
 
     def __str__(self):
         return self.display_name
@@ -153,6 +174,25 @@ class WorkSchedule(models.Model):
         ]
         ordering = ("master", "weekday", "start_time")
 
+    def affected_bookings(self):
+        return upcoming_bookings(self.master_id).filter(start_at__iso_week_day=self.weekday + 1)
+
+    def clean(self):
+        if self.master_id is None or self.weekday is None:
+            return
+        affected = self.affected_bookings()
+        if self.pk:
+            previous = WorkSchedule.objects.filter(pk=self.pk).first()
+            if previous and (previous.master_id, previous.weekday) != (self.master_id, self.weekday):
+                if previous.affected_bookings().exists():
+                    raise ValidationError("На прежнюю смену уже есть записи.")
+        if not self.is_day_off and self.start_time and self.end_time:
+            affected = affected.filter(
+                Q(start_at__time__lt=self.start_time) | Q(end_at__time__gt=self.end_time),
+            )
+        if affected.exists():
+            raise ValidationError("Новый график затрагивает существующие визиты. Сначала обработайте эти записи.")
+
     def __str__(self):
         return f"{self.master} — {self.get_weekday_display()}"
 
@@ -198,6 +238,12 @@ class MasterAbsence(models.Model):
             ),
         ]
         ordering = ("start_date",)
+
+    def clean(self):
+        if self.master_id and self.start_date and self.end_date and upcoming_bookings(self.master_id).filter(
+            start_at__date__range=(self.start_date, self.end_date),
+        ).exists():
+            raise ValidationError("На период отсутствия уже есть визиты. Сначала обработайте эти записи.")
 
     def __str__(self):
         return (

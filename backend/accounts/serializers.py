@@ -1,11 +1,13 @@
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
+from django.db import IntegrityError, transaction
 from rest_framework import serializers
 
 User = get_user_model()
 
 
 class RegisterSerializer(serializers.ModelSerializer):
+    email = serializers.EmailField(max_length=120)
     password = serializers.CharField(
         write_only=True,
         min_length=8,
@@ -27,7 +29,10 @@ class RegisterSerializer(serializers.ModelSerializer):
         )
 
     def validate_email(self, value):
-        return value.lower()
+        email = value.lower()
+        if User.objects.filter(email__iexact=email).exists():
+            raise serializers.ValidationError("Этот email уже зарегистрирован.")
+        return email
 
     def validate(self, attrs):
         password = attrs.get("password")
@@ -45,11 +50,15 @@ class RegisterSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         password = validated_data.pop("password")
 
-        return User.objects.create_user(
-            password=password,
-            role=User.Role.CLIENT,
-            **validated_data,
-        )
+        try:
+            with transaction.atomic():
+                return User.objects.create_user(
+                    password=password, role=User.Role.CLIENT, **validated_data,
+                )
+        except IntegrityError:
+            if User.objects.filter(email__iexact=validated_data["email"]).exists():
+                raise serializers.ValidationError({"email": "Этот email уже зарегистрирован."})
+            raise
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -63,6 +72,7 @@ class UserSerializer(serializers.ModelSerializer):
             "phone",
             "role",
             "is_active",
+            "is_superuser",
             "created_at",
         )
         read_only_fields = (
@@ -70,6 +80,7 @@ class UserSerializer(serializers.ModelSerializer):
             "email",
             "role",
             "is_active",
+            "is_superuser",
             "created_at",
         )
 

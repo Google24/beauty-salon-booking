@@ -1,5 +1,4 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
-import { decodeToken } from '../api/api'
 import { useAuth } from '../context/AuthContext.jsx'
 
 function Loading() {
@@ -18,31 +17,19 @@ function ProtectedRoute({ adminOnly = false, requiredRole = null }) {
   const location = useLocation()
 
   if (!token) {
-    return <Navigate to="/login" replace state={{ from: location.pathname }} />
+    return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />
   }
-
-  const claims = decodeToken(token)
 
   if ((adminOnly || requiredRole) && !ready) {
     return <Loading />
   }
 
-  if (adminOnly) {
-    const adminByClaims = claims?.role === 'admin' || claims?.is_staff || claims?.is_superuser
-    const adminByUser = user?.role === 'admin' || user?.is_staff || user?.is_superuser
-
-    if (!adminByClaims && !adminByUser) {
-      return <Navigate to="/" replace />
-    }
+  if (adminOnly && user?.role !== 'admin' && !user?.is_superuser) {
+    return <Navigate to="/" replace />
   }
 
-  if (requiredRole) {
-    const roleByClaims = claims?.role
-    const role = user?.role || roleByClaims
-
-    if (role !== requiredRole) {
-      return <Navigate to="/" replace />
-    }
+  if (requiredRole && user?.role !== requiredRole) {
+    return <Navigate to="/" replace />
   }
 
   return <Outlet />

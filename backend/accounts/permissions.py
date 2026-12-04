@@ -17,6 +17,11 @@ class IsAdmin(BasePermission):
         )
 
 
+class IsMaster(BasePermission):
+    def has_permission(self, request, view):
+        return request.user.is_authenticated and request.user.role == "master"
+
+
 class IsAdminOrReadOnly(BasePermission):
     message = "Изменять данные может только администратор."
 

@@ -1,24 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import { getMasterBookings } from '../api/bookings'
+import { getMasterBookings, updateMasterBookingStatus } from '../api/bookings'
+import MasterBookingCard from '../components/MasterBookingCard'
+import { addDays, getBookingError, SALON_TIME_ZONE, salonDate as dayKey, statusLabels } from '../utils/booking'
 import { useAuth } from '../context/AuthContext.jsx'
-
-const statusLabels = {
-  new: 'Новая',
-  confirmed: 'Подтверждена',
-  in_progress: 'В процессе',
-  done: 'Выполнена',
-  cancelled: 'Отменена',
-  no_show: 'Клиент не пришёл',
-}
-
-const statusStyles = {
-  new: 'bg-[var(--color-sand)]/70 text-[var(--color-plum)]',
-  confirmed: 'bg-[var(--color-plum)]/10 text-[var(--color-plum-deep)]',
-  in_progress: 'bg-[var(--color-gold)]/25 text-[#8a6a2f]',
-  done: 'bg-[#dfeadd] text-[#3f7659]',
-  cancelled: 'bg-[#f1dfe1] text-[#8e3f4a]',
-  no_show: 'bg-[var(--color-blush)]/25 text-[#8e3f4a]',
-}
 
 const statusOrder = ['new', 'confirmed', 'in_progress', 'done', 'cancelled', 'no_show']
 
@@ -55,40 +39,14 @@ function sortBookings(bookings, sort, now) {
   return [...bookings].sort((first, second) => comparator(first, second, now))
 }
 
-function dayKey(date) {
-  const local = new Date(date)
-  const year = local.getFullYear()
-  const month = String(local.getMonth() + 1).padStart(2, '0')
-  const day = String(local.getDate()).padStart(2, '0')
-
-  return `${year}-${month}-${day}`
-}
-
 function formatDayLabel(date) {
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
-
-  const day = new Date(date)
-  day.setHours(0, 0, 0, 0)
-
-  const diffDays = Math.round((day.getTime() - today.getTime()) / 86400000)
-
-  if (diffDays === 0) return 'Сегодня'
-  if (diffDays === 1) return 'Завтра'
-  if (diffDays === -1) return 'Вчера'
-
+  const today = dayKey()
+  const day = dayKey(date)
+  if (day === today) return 'Сегодня'
+  if (day === addDays(today, 1)) return 'Завтра'
+  if (day === addDays(today, -1)) return 'Вчера'
   return date.toLocaleDateString('ru-RU', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  })
-}
-
-function formatTime(date) {
-  return date.toLocaleTimeString('ru-RU', {
-    hour: '2-digit',
-    minute: '2-digit',
+    timeZone: SALON_TIME_ZONE, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
   })
 }
 
@@ -122,7 +80,28 @@ function MasterBookings() {
   const [reloadKey, setReloadKey] = useState(0)
   const [statusFilter, setStatusFilter] = useState('all')
   const [sort, setSort] = useState('upcoming')
-  const [nowMs, setNowMs] = useState(0)
+  const [nowMs, setNowMs] = useState(() => Date.now())
+  const [busy, setBusy] = useState(false)
+  const [statusError, setStatusError] = useState('')
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 15000)
+    return () => window.clearInterval(timer)
+  }, [])
+
+  async function handleStatus(id, status) {
+    setBusy(true)
+    setStatusError('')
+    try {
+      const updated = await updateMasterBookingStatus(id, status, token)
+      setBookings((items) => items.map((item) => item.id === id ? updated : item))
+      setStatusFilter('all')
+    } catch (requestError) {
+      setStatusError(getBookingError(requestError, 'Не удалось изменить статус визита.'))
+    } finally {
+      setBusy(false)
+    }
+  }
 
   useEffect(() => {
     let isMounted = true
@@ -179,16 +158,6 @@ function MasterBookings() {
     return counts
   }, [bookings])
 
-  const summary = useMemo(() => {
-    const todayKey = dayKey(nowMs)
-
-    return {
-      today: bookings.filter((booking) => dayKey(booking.start_at) === todayKey).length,
-      upcoming: bookings.filter((booking) => getStartTime(booking) >= nowMs).length,
-      done: bookings.filter((booking) => booking.status === 'done').length,
-    }
-  }, [bookings, nowMs])
-
   if (loading) {
     return <p className="text-[var(--color-muted)]">Загрузка записей...</p>
   }
@@ -203,7 +172,7 @@ function MasterBookings() {
 
   return (
     <section>
-      <p className="mb-3 text-sm font-medium tracking-[0.18em] text-[var(--color-gold)] uppercase">
+      <p className="mb-3 text-sm font-medium tracking-[0.18em] text-[var(--color-gold-text)] uppercase">
         Кабинет мастера
       </p>
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -211,15 +180,6 @@ function MasterBookings() {
           <h1 className="text-3xl font-semibold text-[var(--color-plum-deep)] sm:text-4xl">
             Записи клиентов
           </h1>
-          <p className="mt-2 text-sm text-[var(--color-muted)]">
-            Всего записей: <span className="font-medium text-[var(--color-plum)]">{countsByStatus.all}</span>
-            <span className="mx-2 text-[var(--color-sand)]">|</span>
-            сегодня: <span className="font-medium text-[var(--color-plum)]">{summary.today}</span>
-            <span className="mx-2 text-[var(--color-sand)]">|</span>
-            предстоящих: <span className="font-medium text-[var(--color-plum)]">{summary.upcoming}</span>
-            <span className="mx-2 text-[var(--color-sand)]">|</span>
-            выполнено: <span className="font-medium text-[var(--color-plum)]">{summary.done}</span>
-          </p>
         </div>
         <button
           type="button"
@@ -229,6 +189,8 @@ function MasterBookings() {
           Обновить
         </button>
       </div>
+
+      {statusError && <p className="mt-4 text-[#8e3f4a]" role="alert">{statusError}</p>}
 
       <div className="mt-7 flex flex-col gap-4 rounded-2xl bg-[var(--color-white)] p-4 ring-1 ring-[var(--color-sand)]/70 sm:p-5">
         <div className="flex flex-wrap items-center gap-2">
@@ -304,7 +266,7 @@ function MasterBookings() {
       {groups.map((group) => (
         <div key={group.key} className="mt-8">
           <div className="flex items-center gap-3">
-            <h2 className="text-sm font-semibold tracking-[0.12em] text-[var(--color-gold)] uppercase">
+            <h2 className="text-sm font-semibold tracking-[0.12em] text-[var(--color-gold-text)] uppercase">
               {group.label}
             </h2>
             <span className="h-px flex-1 bg-[var(--color-sand)]/80" />
@@ -313,76 +275,7 @@ function MasterBookings() {
 
           <div className="mt-4 grid grid-cols-1 gap-6 md:grid-cols-2">
             {group.items.map((booking) => {
-              const startDate = new Date(booking.start_at)
-              const endDate = booking.end_at ? new Date(booking.end_at) : null
-              const services = (booking.services || [])
-                .map((service) => service.service_name)
-                .join(', ')
-              const client =
-                [booking.client_first_name, booking.client_last_name]
-                  .filter(Boolean)
-                  .join(' ') ||
-                booking.client_email ||
-                `Клиент #${booking.client}`
-
-              return (
-                <article
-                  key={booking.id}
-                  className="rounded-2xl bg-[var(--color-white)] p-6 shadow-[0_14px_35px_rgba(74,48,71,0.1)] ring-1 ring-[var(--color-sand)]/70"
-                >
-                  <div className="flex items-start justify-between gap-4">
-                    <div>
-                      <p className="text-lg font-semibold text-[var(--color-plum)]">
-                        {formatTime(startDate)}
-                        {endDate && (
-                          <span className="text-[var(--color-muted)]"> — {formatTime(endDate)}</span>
-                        )}
-                      </p>
-                      <span className="mt-2 inline-flex items-center gap-2 rounded-full bg-[var(--color-sand)]/45 px-3 py-1 text-xs font-medium text-[var(--color-plum)]">
-                        <span aria-hidden="true">◇</span>
-                        {booking.workplace_name || 'Рабочее место не указано'}
-                      </span>
-                    </div>
-                    <span
-                      className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium ${
-                        statusStyles[booking.status] || 'bg-[var(--color-sand)]/60 text-[var(--color-plum)]'
-                      }`}
-                    >
-                      {statusLabels[booking.status] || booking.status}
-                    </span>
-                  </div>
-
-                  <dl className="mt-5 space-y-3 text-sm">
-                    <div>
-                      <dt className="text-[var(--color-muted)]">Услуга</dt>
-                      <dd className="mt-1 font-medium text-[var(--color-ink)]">
-                        {services || 'Услуга не указана'}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-[var(--color-muted)]">Клиент</dt>
-                      <dd className="mt-1 font-medium text-[var(--color-ink)]">{client}</dd>
-                      {booking.client_phone && (
-                        <dd className="mt-1 text-xs text-[var(--color-muted)]">{booking.client_phone}</dd>
-                      )}
-                    </div>
-                    <div>
-                      <dt className="text-[var(--color-muted)]">Стоимость</dt>
-                      <dd className="mt-1 font-medium text-[var(--color-ink)]">
-                        {booking.total_price != null
-                          ? `${Number(booking.total_price).toLocaleString('ru-RU')} ₽`
-                          : '—'}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-[var(--color-muted)]">Комментарий</dt>
-                      <dd className="mt-1 text-[var(--color-ink)]">
-                        {booking.comment || 'Комментарий отсутствует'}
-                      </dd>
-                    </div>
-                  </dl>
-                </article>
-              )
+              return <MasterBookingCard key={booking.id} booking={booking} now={nowMs} busy={busy} onStatus={handleStatus} />
             })}
           </div>
         </div>

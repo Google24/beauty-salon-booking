@@ -19,7 +19,7 @@ export default function AdminLayout() {
           <NavLink to="/admin" className="block text-lg font-semibold tracking-[0.12em] text-[var(--color-plum)] uppercase">
             Atelier beauté
           </NavLink>
-          <p className="mt-1 text-xs tracking-[0.14em] text-[var(--color-gold)] uppercase">
+          <p className="mt-1 text-xs tracking-[0.14em] text-[var(--color-gold-text)] uppercase">
             Админ-панель
           </p>
         </div>
@@ -29,7 +29,7 @@ export default function AdminLayout() {
           onClick={() => window.dispatchEvent(new Event('admin:open-palette'))}
           className="mx-3 mt-4 flex items-center gap-2 rounded-xl border border-[var(--color-sand)] px-3 py-2.5 text-left text-xs text-[var(--color-muted)] transition hover:border-[var(--color-plum)] hover:text-[var(--color-plum)]"
         >
-          <span className="text-base text-[var(--color-gold)]">⌕</span>
+          <span className="text-base text-[var(--color-gold-text)]">⌕</span>
           <span className="flex-1">Быстрый переход</span>
           <kbd className="rounded border border-[var(--color-sand)] px-1.5 py-0.5 text-[10px]">
             Ctrl K

@@ -1,13 +1,13 @@
 import { apiRequest } from './client'
 
-export function getSlots(masterId, serviceId, date) {
+export function getSlots(masterId, serviceId, date, signal) {
   const params = new URLSearchParams({
     master: masterId,
     service: serviceId,
     date,
   })
 
-  return apiRequest(`/bookings/slots/?${params.toString()}`)
+  return apiRequest(`/bookings/slots/?${params.toString()}`, { signal })
 }
 
 export function createBooking(data, token) {
@@ -52,4 +52,11 @@ export function getPublicReviews(params = {}) {
   const query = search.toString()
 
   return apiRequest(`/bookings/public-reviews/${query ? `?${query}` : ''}`)
+}
+export function updateMasterBookingStatus(id, status, token) {
+  return apiRequest(`/bookings/bookings/${id}/status/`, {
+    method: 'PATCH',
+    token,
+    data: { status },
+  })
 }

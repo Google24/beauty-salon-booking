@@ -7,6 +7,7 @@
   --color-plum: #4a3047;
   --color-plum-deep: #302031;
   --color-gold: #b4945c;
+  --color-gold-text: #765824;
   --color-ink: #332c35;
   --color-muted: #776c77;
   --color-white: #fffdfb;
@@ -38,22 +39,24 @@ body {
     var(--color-ivory);
 }
 
-body,
-button,
-a,
-input,
-textarea,
-select {
-  font: inherit;
-}
+@layer base {
+  body,
+  button,
+  a,
+  input,
+  textarea,
+  select {
+    font: inherit;
+  }
 
-button,
-a {
-  -webkit-tap-highlight-color: transparent;
-}
+  button,
+  a {
+    -webkit-tap-highlight-color: transparent;
+  }
 
-a {
-  color: inherit;
+  a {
+    color: inherit;
+  }
 }
 
 button:focus-visible,

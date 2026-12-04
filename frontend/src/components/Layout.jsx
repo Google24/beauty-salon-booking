@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext.jsx'
 function Layout({ children }) {
   const { user, signOut } = useAuth()
   const userLabel = user?.first_name || user?.email
-  const isAdmin = user?.is_staff || user?.role === 'admin'
+  const isAdmin = user?.is_superuser || user?.role === 'admin'
   const isMaster = user?.role === 'master'
 
   return (
@@ -20,7 +20,7 @@ function Layout({ children }) {
 
           <nav
             aria-label="Основная навигация"
-            className="hidden items-center gap-7 text-sm text-[var(--color-muted)] md:flex"
+            className="hidden items-center gap-7 text-sm text-[var(--color-muted)] lg:flex"
           >
             <NavLink
               to="/about"
@@ -34,12 +34,11 @@ function Layout({ children }) {
             >
               Каталог услуг
             </NavLink>
-            <NavLink
-              to="/booking"
-              className="transition-colors hover:text-[var(--color-plum)]"
-            >
-              Записаться
-            </NavLink>
+            {!isAdmin && !isMaster && (
+              <NavLink to="/booking" className="whitespace-nowrap transition-colors hover:text-[var(--color-plum)]">
+                Записаться
+              </NavLink>
+            )}
             <NavLink
               to="/masters"
               className="transition-colors hover:text-[var(--color-plum)]"
@@ -78,7 +77,7 @@ function Layout({ children }) {
 
           {user ? (
             <div className="flex items-center gap-3">
-              <a href="tel:+79991234567" className="hidden whitespace-nowrap text-sm font-medium text-[var(--color-plum)] transition hover:text-[var(--color-gold)] xl:inline">
+              <a href="tel:+79991234567" className="hidden whitespace-nowrap text-sm font-medium text-[var(--color-plum)] transition hover:text-[var(--color-gold-text)] xl:inline">
                 +7 (999) 123-45-67
               </a>
               <span className="hidden text-sm font-medium text-[var(--color-plum)] sm:inline">
@@ -94,7 +93,7 @@ function Layout({ children }) {
             </div>
           ) : (
             <div className="flex items-center gap-3">
-              <a href="tel:+79991234567" className="hidden whitespace-nowrap text-sm font-medium text-[var(--color-plum)] transition hover:text-[var(--color-gold)] xl:inline">
+              <a href="tel:+79991234567" className="hidden whitespace-nowrap text-sm font-medium text-[var(--color-plum)] transition hover:text-[var(--color-gold-text)] xl:inline">
                 +7 (999) 123-45-67
               </a>
               <NavLink
@@ -109,7 +108,7 @@ function Layout({ children }) {
 
         <nav
           aria-label="Мобильная навигация"
-          className="mx-auto flex max-w-6xl gap-5 overflow-x-auto px-5 pb-4 text-sm text-[var(--color-muted)] md:hidden sm:px-8"
+          className="mx-auto flex max-w-6xl gap-5 overflow-x-auto px-5 pb-4 text-sm text-[var(--color-muted)] lg:hidden sm:px-8"
         >
           <NavLink to="/about" className="whitespace-nowrap hover:text-[var(--color-plum)]">
             О салоне
@@ -117,9 +116,11 @@ function Layout({ children }) {
           <NavLink to="/services" className="whitespace-nowrap hover:text-[var(--color-plum)]">
             Каталог услуг
           </NavLink>
-          <NavLink to="/booking" className="whitespace-nowrap hover:text-[var(--color-plum)]">
-            Записаться
-          </NavLink>
+          {!isAdmin && !isMaster && (
+            <NavLink to="/booking" className="whitespace-nowrap hover:text-[var(--color-plum)]">
+              Записаться
+            </NavLink>
+          )}
           <NavLink to="/masters" className="whitespace-nowrap hover:text-[var(--color-plum)]">
             Мастера
           </NavLink>

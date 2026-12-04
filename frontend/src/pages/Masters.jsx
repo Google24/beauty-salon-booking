@@ -43,7 +43,7 @@ function Masters() {
   if (loading) {
     return (
       <section>
-        <p className="mb-3 text-sm font-medium tracking-[0.18em] text-[var(--color-gold)] uppercase">Команда салона</p>
+        <p className="mb-3 text-sm font-medium tracking-[0.18em] text-[var(--color-gold-text)] uppercase">Команда салона</p>
         <h1 className="text-3xl font-semibold text-[var(--color-plum-deep)] sm:text-4xl">Наши мастера</h1>
         <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">{Array.from({ length: 4 }, (_, index) => <SkeletonCard key={index} />)}</div>
       </section>
@@ -54,7 +54,7 @@ function Masters() {
 
   return (
     <section>
-      <p className="mb-3 text-sm font-medium tracking-[0.18em] text-[var(--color-gold)] uppercase">Команда салона</p>
+      <p className="mb-3 text-sm font-medium tracking-[0.18em] text-[var(--color-gold-text)] uppercase">Команда салона</p>
       <h1 className="text-3xl font-semibold text-[var(--color-plum-deep)] sm:text-4xl">Наши мастера</h1>
       {masters.length === 0 ? (
         <p className="mt-8 text-[var(--color-muted)]">Мастера не найдены</p>
@@ -72,7 +72,7 @@ function Masters() {
                 )}
                 <h2 className="break-words text-xl font-semibold text-[var(--color-plum)]">{master.display_name || master.name || 'Мастер'}</h2>
               </div>
-              <p className="mt-2 text-sm font-medium text-[var(--color-gold)]">{specializationLabels[master.specialization] || master.specialization || 'Специалист салона'}</p>
+              <p className="mt-2 text-sm font-medium text-[var(--color-gold-text)]">{specializationLabels[master.specialization] || master.specialization || 'Специалист салона'}</p>
               {(master.rating ?? master.average_rating) != null && <p className="mt-2 text-sm font-medium text-[var(--color-plum)]">Рейтинг: {Number(master.rating ?? master.average_rating).toFixed(1)} ★</p>}
               <p className="mt-4 text-sm leading-6 text-[var(--color-muted)]">{master.info || master.description || 'Информация о мастере пока не добавлена.'}</p>
               <div className="mt-5 flex flex-wrap gap-2">

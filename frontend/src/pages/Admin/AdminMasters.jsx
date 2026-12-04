@@ -4,18 +4,16 @@ import AdminTable from '../../components/AdminTable'
 import {
   Avatar,
   BoolBadge,
-  CheckboxField,
   ErrorPanel,
-  Field,
   FilterPanel,
   PageHeader,
-  SelectField,
   TableSection,
   inputClass,
 } from '../../components/AdminUI'
 import ConfirmDialog from '../../components/Modals/ConfirmDialog'
 import MasterInlineEditor from '../../components/Modals/MasterInlineEditor'
 import Modal from '../../components/Modals/Modal'
+import MasterFormModal from './MasterFormModal'
 import {
   createMaster,
   deleteMaster,
@@ -169,13 +167,10 @@ export default function AdminMasters() {
     setBusy(true)
 
     try {
-      await deleteMaster(deleting.id)
-      setData((current) => ({
-        ...(Array.isArray(current) ? {} : current),
-        results: unwrapList(current).filter((item) => item.id !== deleting.id),
-      }))
+      const archived = await deleteMaster(deleting.id)
+      reload()
       setDeleting(null)
-      toast.success('Мастер удалён')
+      toast.success(archived?.id ? 'Мастер скрыт из каталога' : 'Профиль мастера удалён')
     } catch (requestError) {
       toast.error(errorText(requestError, 'Не удалось удалить мастера'))
     } finally {
@@ -309,102 +304,16 @@ export default function AdminMasters() {
         </>
       )}
 
-      <Modal
-        open={Boolean(editing)}
-        onClose={() => !saving && setEditing(null)}
-        title={editing?.id ? 'Редактировать мастера' : 'Новый мастер'}
-        size="lg"
-        footer={
-          <>
-            <button
-              type="button"
-              onClick={() => setEditing(null)}
-              disabled={saving}
-              className="rounded-xl border border-[var(--color-sand)] px-4 py-2 text-sm text-[var(--color-plum)] disabled:opacity-50"
-            >
-              Отмена
-            </button>
-            <button
-              type="submit"
-              form="master-form"
-              disabled={saving}
-              className="rounded-xl bg-[var(--color-plum)] px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
-            >
-              {saving ? 'Сохранение...' : 'Сохранить'}
-            </button>
-          </>
-        }
-      >
-        <form id="master-form" onSubmit={handleSubmit} className="grid gap-4 sm:grid-cols-2">
-          <SelectField
-            label="Пользователь"
-            hint="Доступны пользователи с ролью «Мастер»"
-            value={form.user}
-            onChange={(event) => setForm({ ...form, user: event.target.value })}
-            options={userOptions()}
-            placeholder="Выберите пользователя"
-            className="sm:col-span-2"
-          />
-          <Field label="Имя, которое видят клиенты">
-            <input
-              value={form.display_name}
-              onChange={(event) => setForm({ ...form, display_name: event.target.value })}
-              className={inputClass}
-              required
-            />
-          </Field>
-          <SelectField
-            label="Специализация"
-            value={form.specialization}
-            onChange={(event) => setForm({ ...form, specialization: event.target.value })}
-            options={Object.entries(SPECIALIZATION_LABELS).map(([value, label]) => ({
-              value,
-              label,
-            }))}
-          />
-          <div className="sm:col-span-2">
-            <Field label="Фотография" hint="JPG, PNG или WebP. Загружается через FormData.">
-              <input
-                type="file"
-                accept="image/*"
-                onChange={handlePhotoChange}
-                className={`${inputClass} py-2`}
-              />
-            </Field>
-            {(photoPreview || editing?.photo) && (
-              <div className="mt-3">
-                <Avatar
-                  src={photoPreview || editing?.photo}
-                  name={form.display_name}
-                  size="md"
-                />
-              </div>
-            )}
-          </div>
-          <Field label="О себе" className="sm:col-span-2">
-            <textarea
-              value={form.info}
-              onChange={(event) => setForm({ ...form, info: event.target.value })}
-              rows="4"
-              className={`${inputClass} min-h-24 py-3`}
-            />
-          </Field>
-          <div className="sm:col-span-2">
-            <CheckboxField
-              label="Мастер работает в салоне"
-              checked={form.is_active}
-              onChange={(event) => setForm({ ...form, is_active: event.target.checked })}
-            />
-          </div>
-        </form>
-      </Modal>
+      <MasterFormModal editing={editing} form={form} setForm={setForm} userOptions={userOptions()}
+        saving={saving} photoPreview={photoPreview} handlePhotoChange={handlePhotoChange}
+        handleSubmit={handleSubmit} onClose={() => setEditing(null)} />
 
       <ConfirmDialog
         open={Boolean(deleting)}
         onClose={() => setDeleting(null)}
         onConfirm={handleDelete}
         title="Удаление мастера"
-        message={`Удалить профиль мастера «${deleting?.display_name || ''}»? Связанные записи и расписание будут удалены.`}
+        message={`Удалить профиль мастера «${deleting?.display_name || ''}»? При наличии истории визитов профиль будет скрыт из каталога.`}
         busy={busy}
       />
 

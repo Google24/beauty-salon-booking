@@ -166,7 +166,7 @@ export default function AdminDashboard() {
               </h2>
             </div>
             <p className="mt-3 text-sm text-[var(--color-muted)]">{section.description}</p>
-            <p className="mt-4 text-xs text-[var(--color-gold)] opacity-0 transition group-hover:opacity-100">
+            <p className="mt-4 text-xs text-[var(--color-gold-text)] opacity-0 transition group-hover:opacity-100">
               Перейти →
             </p>
           </Link>

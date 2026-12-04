@@ -115,12 +115,6 @@ export default function AdminUsers() {
       render: (row) => <BoolBadge value={row.is_active} />,
     },
     {
-      key: 'is_staff',
-      label: 'Staff',
-      sortable: true,
-      render: (row) => <BoolBadge value={row.is_staff} trueLabel="Да" falseLabel="Нет" />,
-    },
-    {
       key: 'created_at',
       label: 'Создан',
       render: (row) => <span className="text-xs text-[var(--color-muted)]">{formatDate(row.created_at)}</span>,
@@ -153,7 +147,7 @@ export default function AdminUsers() {
     <section>
       <PageHeader
         title="Пользователи"
-        description="Роли, поиск и доступ. Пароль меняется только через отдельный эндпоинт смены пароля."
+        description="Управление ролями и доступом к аккаунтам."
         actions={
           <button
             type="button"
@@ -228,9 +222,6 @@ export default function AdminUsers() {
           <Field label="Email" hint="Email недоступен для редактирования">
             <input value={editing?.email || ''} disabled className={inputClass} />
           </Field>
-          <Field label="Пароль" hint="Пароль меняется только через смену пароля">
-            <input type="password" value="••••••••" disabled className={inputClass} />
-          </Field>
           <Field label="Имя">
             <input
               value={form.first_name}
@@ -266,12 +257,6 @@ export default function AdminUsers() {
               description="Пользователь может входить в систему"
               checked={form.is_active}
               onChange={(event) => updateField('is_active', event.target.checked)}
-            />
-            <CheckboxField
-              label="Staff"
-              description="Технический флаг Django"
-              checked={form.is_staff}
-              onChange={(event) => updateField('is_staff', event.target.checked)}
             />
           </div>
           {editing?.created_at && (
