@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 export function useAdminData(load, deps = []) {
   const loadRef = useRef(load)
+  const latestRequest = useRef(0)
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -11,23 +12,25 @@ export function useAdminData(load, deps = []) {
   }, [load])
 
   const reload = useCallback(async () => {
+    const request = ++latestRequest.current
     setLoading(true)
     setError(null)
 
     try {
       const result = await loadRef.current()
-      setData(result)
+      if (request === latestRequest.current) setData(result)
       return result
     } catch (requestError) {
-      setError(requestError)
+      if (request === latestRequest.current) setError(requestError)
       return null
     } finally {
-      setLoading(false)
+      if (request === latestRequest.current) setLoading(false)
     }
   }, deps)
 
   useEffect(() => {
     reload()
+    return () => { latestRequest.current += 1 }
   }, [reload])
 
   return {

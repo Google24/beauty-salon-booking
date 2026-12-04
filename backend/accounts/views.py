@@ -88,4 +88,7 @@ class AdminUserViewSet(viewsets.ModelViewSet):
     ordering = ("email",)
 
     def get_queryset(self):
-        return User.objects.all().order_by("-created_at")
+        users = User.objects.all().order_by("-created_at")
+        if self.action == "list" and self.request.query_params.get("available_for_master") == "1":
+            return users.filter(role=User.Role.MASTER, is_active=True, master_profile__isnull=True)
+        return users

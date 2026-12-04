@@ -73,7 +73,10 @@ export function AuthProvider({ children }) {
   }
 
   const value = useMemo(
-    () => ({ token, user, ready, signIn, signOut, updateUser }),
+    () => ({
+      token, user, ready, signIn, signOut, updateUser,
+      canBrowseBooking: !token || (user?.role === 'client' && !user.is_superuser),
+    }),
     [token, user, ready],
   )
 

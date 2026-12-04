@@ -1,10 +1,20 @@
 import { Avatar, CheckboxField, Field, SelectField, inputClass } from '../../components/AdminUI'
+import { Link } from 'react-router-dom'
 import Modal from '../../components/Modals/Modal'
 import { SPECIALIZATION_LABELS } from '../../utils/admin'
 
 export default function MasterFormModal({
-  editing, form, setForm, userOptions, saving, photoPreview, handlePhotoChange, handleSubmit, onClose,
+  editing, form, setForm, userOptions, usersLoading, usersError, saving, photoPreview, handlePhotoChange, handleSubmit, onClose,
 }) {
+  let accountHint
+  if (!editing?.id) {
+    if (usersLoading) accountHint = 'Загрузка пользователей…'
+    else if (usersError) accountHint = 'Не удалось загрузить пользователей. Откройте форму ещё раз.'
+    else if (userOptions.length) accountHint = 'Выберите пользователя для нового профиля.'
+    else accountHint = (
+      <>Нет свободных аккаунтов мастеров. В разделе <Link to="/admin/users" className="underline">Пользователи</Link> назначьте активному пользователю роль «Мастер».</>
+    )
+  }
   return (
     <Modal
       open={Boolean(editing)}
@@ -24,7 +34,7 @@ export default function MasterFormModal({
           <button
             type="submit"
             form="master-form"
-            disabled={saving}
+            disabled={saving || (!editing?.id && (usersLoading || usersError || !form.user))}
             className="rounded-xl bg-[var(--color-plum)] px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
           >
             {saving ? 'Сохранение...' : 'Сохранить'}
@@ -35,7 +45,8 @@ export default function MasterFormModal({
       <form id="master-form" onSubmit={handleSubmit} className="grid gap-4 sm:grid-cols-2">
         <SelectField
           label="Пользователь"
-          hint="Доступны пользователи с ролью «Мастер»"
+          required
+          hint={accountHint}
           value={form.user}
           disabled={Boolean(editing?.id)}
           onChange={(event) => setForm({ ...form, user: event.target.value })}

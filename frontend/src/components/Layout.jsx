@@ -2,7 +2,7 @@ import { NavLink } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext.jsx'
 
 function Layout({ children }) {
-  const { user, signOut } = useAuth()
+  const { user, signOut, canBrowseBooking } = useAuth()
   const userLabel = user?.first_name || user?.email
   const isAdmin = user?.is_superuser || user?.role === 'admin'
   const isMaster = user?.role === 'master'
@@ -34,7 +34,7 @@ function Layout({ children }) {
             >
               Каталог услуг
             </NavLink>
-            {!isAdmin && !isMaster && (
+            {canBrowseBooking && (
               <NavLink to="/booking" className="whitespace-nowrap transition-colors hover:text-[var(--color-plum)]">
                 Записаться
               </NavLink>
@@ -116,7 +116,7 @@ function Layout({ children }) {
           <NavLink to="/services" className="whitespace-nowrap hover:text-[var(--color-plum)]">
             Каталог услуг
           </NavLink>
-          {!isAdmin && !isMaster && (
+          {canBrowseBooking && (
             <NavLink to="/booking" className="whitespace-nowrap hover:text-[var(--color-plum)]">
               Записаться
             </NavLink>

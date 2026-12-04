@@ -55,11 +55,12 @@ export default function AdminMasters() {
     [debouncedSearch],
   )
 
-  const { data: usersData } = useAdminData(() => getUsers(), [])
+  const { data: usersData, loading: usersLoading, error: usersError, reload: reloadUsers } = useAdminData(
+    () => getUsers({ available_for_master: 1 }), [],
+  )
 
   const masters = unwrapList(data)
   const users = unwrapList(usersData)
-  const masterUsers = users.filter((user) => user.role === 'master')
 
   useEffect(() => {
     return () => {
@@ -68,6 +69,7 @@ export default function AdminMasters() {
   }, [photoPreview])
 
   function openCreate() {
+    reloadUsers()
     setEditing({ id: null })
     setForm(EMPTY_FORM)
     setPhoto(null)
@@ -97,38 +99,27 @@ export default function AdminMasters() {
   }
 
   function userOptions() {
-    const options = masterUsers.map((user) => ({
-      value: String(user.id),
-      label: `${fullName(user)} · ${user.email}`,
-    }))
-
-    const currentUserId = form.user ? Number(form.user) : null
-
-    if (
-      currentUserId &&
-      !options.some((option) => Number(option.value) === currentUserId)
-    ) {
-      const current = users.find((user) => user.id === currentUserId)
-
-      if (current) {
-        options.unshift({
-          value: String(current.id),
-          label: `${fullName(current)} · ${current.email}`,
-        })
-      }
+    if (editing?.id) {
+      return [{ value: String(editing.user), label: editing.user_email || editing.display_name }]
     }
-
-    return options
+    return users.map((user) => ({
+      value: String(user.id),
+      label: `${fullName(user)} — ${user.email}`,
+    }))
   }
 
   async function handleSubmit(event) {
     event.preventDefault()
+    if (!editing.id && !users.some((user) => String(user.id) === form.user && user.id > 0)) {
+      toast.error('Выберите свободную учётную запись мастера')
+      return
+    }
     setSaving(true)
 
     try {
       const payload = toFormData(
         {
-          user: Number(form.user),
+          ...(editing.id ? {} : { user: form.user }),
           display_name: form.display_name.trim(),
           specialization: form.specialization,
           info: form.info.trim(),
@@ -305,7 +296,7 @@ export default function AdminMasters() {
       )}
 
       <MasterFormModal editing={editing} form={form} setForm={setForm} userOptions={userOptions()}
-        saving={saving} photoPreview={photoPreview} handlePhotoChange={handlePhotoChange}
+        usersLoading={usersLoading} usersError={usersError} saving={saving} photoPreview={photoPreview} handlePhotoChange={handlePhotoChange}
         handleSubmit={handleSubmit} onClose={() => setEditing(null)} />
 
       <ConfirmDialog
