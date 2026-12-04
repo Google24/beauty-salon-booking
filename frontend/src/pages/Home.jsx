@@ -1,5 +1,73 @@
+import { useEffect, useState } from 'react'
 import { useAuth } from '../context/AuthContext'
-import { NavLink } from 'react-router-dom'
+import { Link, NavLink } from 'react-router-dom'
+import { getServices } from '../api/services'
+import manicurePhoto from '../assets/salon-manicure.jpg'
+import SkeletonCard from '../components/SkeletonCard'
+
+const featuredNames = ['классический маникюр', 'маникюр с покрытием гель-лак', 'аппаратный педикюр']
+
+function FeaturedServices({ canBrowseBooking }) {
+  const [services, setServices] = useState(null)
+  const [error, setError] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    getServices()
+      .then((catalog) => {
+        const available = catalog.filter((service) => service.is_active !== false)
+        const featured = featuredNames.map((name) =>
+          available.find((service) => service.name.toLocaleLowerCase('ru-RU') === name),
+        ).filter(Boolean)
+        const remaining = available.filter((service) => !featured.includes(service))
+        if (active) setServices([...featured, ...remaining].slice(0, 3))
+      })
+      .catch(() => { if (active) setError(true) })
+    return () => { active = false }
+  }, [])
+
+  return (
+    <section aria-labelledby="featured-services">
+      <div className="flex flex-wrap items-baseline justify-between gap-3">
+        <h2 id="featured-services" className="text-3xl font-semibold text-[var(--color-plum-deep)] sm:text-4xl">
+          Услуги салона
+        </h2>
+        <Link to="/services" className="font-semibold text-[var(--color-plum)] underline underline-offset-4">
+          Весь каталог
+        </Link>
+      </div>
+      {error && <p className="mt-4 text-[var(--color-plum)]">Не удалось загрузить услуги.</p>}
+      {services?.length === 0 && <p className="mt-4 text-[var(--color-plum)]">Услуги пока недоступны.</p>}
+      <div className="mt-6 grid gap-5 md:grid-cols-3">
+        {!error && !services && Array.from({ length: 3 }, (_, index) => <SkeletonCard key={index} />)}
+        {services?.map((service) => (
+          <article key={service.id} className="flex min-w-0 flex-col overflow-hidden rounded-2xl bg-[var(--color-white)] shadow-sm ring-1 ring-[var(--color-sand)]">
+            {service.image && (
+              <img src={service.image} alt="" loading="lazy"
+                className="aspect-[3/2] w-full bg-[var(--color-sand)] object-cover"
+                onError={(event) => { event.currentTarget.hidden = true }}
+              />
+            )}
+            <div className="flex flex-1 flex-col items-start p-5">
+              <h3 className="break-words text-xl font-semibold text-[var(--color-plum-deep)]">{service.name}</h3>
+              <p className="mt-2 text-sm text-[var(--color-plum)]">
+                <span className="font-semibold">{Number(service.price).toLocaleString('ru-RU')} ₽</span>
+                {service.duration_min && <> · {service.duration_min} мин</>}
+              </p>
+              {canBrowseBooking && <Link
+                to={`/booking?service=${encodeURIComponent(service.id)}`}
+                aria-label={`Записаться на услугу «${service.name}»`}
+                className="mt-auto inline-flex min-h-11 items-center pt-3 font-semibold text-[var(--color-plum)] underline underline-offset-4"
+              >
+                Записаться
+              </Link>}
+            </div>
+          </article>
+        ))}
+      </div>
+    </section>
+  )
+}
 
 const benefits = [
   {
@@ -43,29 +111,32 @@ function Home() {
     )
   }
   return (
-    <div className="space-y-20">
-      <section className="relative overflow-hidden rounded-[2rem] bg-[var(--color-plum-deep)] px-6 py-16 text-[var(--color-white)] shadow-[0_20px_50px_rgba(74,48,71,0.2)] sm:px-12 sm:py-24">
-        <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-[var(--color-blush)]/20 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-28 left-1/3 h-64 w-64 rounded-full bg-[var(--color-gold)]/20 blur-3xl" />
-        <div className="relative max-w-2xl">
+    <div className="space-y-12 sm:space-y-16">
+      <section className="grid overflow-hidden rounded-[2rem] bg-[var(--color-plum-deep)] text-[var(--color-white)] shadow-[0_20px_50px_rgba(74,48,71,0.2)] md:grid-cols-[1.15fr_1fr]">
+        <div className="self-center px-6 py-10 sm:px-12 sm:py-14">
           <p className="mb-5 text-sm font-medium tracking-[0.24em] text-[var(--color-gold)] uppercase">
             Салон красоты
           </p>
-          <h1 className="break-words text-4xl font-semibold leading-tight tracking-tight sm:text-6xl">
-            Добро пожаловать в Atelier Beauté
+          <h1 className="break-words font-serif text-5xl font-medium leading-[0.98] tracking-tight sm:text-7xl">
+            Atelier Beauté
           </h1>
           <p className="mt-6 max-w-xl text-base leading-7 text-[var(--color-sand)] sm:text-lg">
-            Место, где профессиональный уход встречается с атмосферой спокойствия,
-            красоты и внимания к каждой детали.
+            Маникюр, педикюр и дизайн ногтей.
           </p>
           {canBrowseBooking && <NavLink
             to="/booking"
-            className="mt-9 inline-flex rounded-full bg-[var(--color-gold)] px-7 py-3.5 font-semibold text-[var(--color-plum-deep)] shadow-lg transition hover:bg-[var(--color-sand)]"
+            className="mt-7 inline-flex rounded-full bg-[var(--color-gold)] px-7 py-3.5 font-semibold text-[var(--color-plum-deep)] shadow-lg transition hover:bg-[var(--color-sand)]"
           >
             Записаться
           </NavLink>}
         </div>
+        <div className="relative h-64 bg-[var(--color-sand)] md:h-auto md:min-h-[25rem]">
+          <img src={manicurePhoto} alt="Маникюр с молочным покрытием и синим френчем"
+            className="absolute inset-0 h-full w-full object-cover object-[50%_44%]" />
+        </div>
       </section>
+
+      <FeaturedServices canBrowseBooking={canBrowseBooking} />
 
       <section>
         <div className="max-w-2xl">

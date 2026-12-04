@@ -190,6 +190,7 @@ export default function Booking() {
           nextDate={search?.date} onSelectDate={chooseDate}
           user={user} loginFrom={loginFrom} onConfirm={confirmBooking}
           bookingLoading={bookingLoading} bookingError={bookingError}
+          summary={`${selectedService.name} · ${master.display_name} · ${date.split('-').reverse().join('.')}`}
         />
       )}
       {user?.role === 'client' && currentListing?.slots?.length === 0 && (
