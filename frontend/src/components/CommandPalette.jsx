@@ -94,7 +94,7 @@ export default function CommandPalette() {
         className="w-full max-w-xl overflow-hidden rounded-2xl bg-[var(--color-white)] shadow-2xl ring-1 ring-[var(--color-sand)]"
       >
         <div className="flex items-center gap-3 border-b border-[var(--color-sand)] px-5 py-4">
-          <span className="text-lg text-[var(--color-gold)]">⌕</span>
+          <span className="text-lg text-[var(--color-gold-text)]">⌕</span>
           <input
             ref={inputRef}
             value={query}

@@ -53,7 +53,7 @@ function Register() {
 
   return (
     <section className="mx-auto w-full max-w-md">
-      <p className="mb-3 text-sm font-medium tracking-[0.18em] text-[var(--color-gold)] uppercase">
+      <p className="mb-3 text-sm font-medium tracking-[0.18em] text-[var(--color-gold-text)] uppercase">
         Личный кабинет
       </p>
       <h1 className="text-3xl font-semibold text-[var(--color-plum-deep)]">
@@ -119,7 +119,7 @@ function Register() {
 
       <p className="mt-5 text-center text-sm text-[var(--color-muted)]">
         Уже есть аккаунт?{' '}
-        <NavLink to="/login" state={location.state} className="font-medium text-[var(--color-plum)] hover:text-[var(--color-gold)]">
+        <NavLink to="/login" state={location.state} className="font-medium text-[var(--color-plum)] hover:text-[var(--color-gold-text)]">
           Войти
         </NavLink>
       </p>

@@ -17,7 +17,7 @@ export function PageHeader({ title, description, eyebrow = 'Администри
     <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div>
         {eyebrow && (
-          <p className="mb-2 text-xs font-medium tracking-[0.18em] text-[var(--color-gold)] uppercase">
+          <p className="mb-2 text-xs font-medium tracking-[0.18em] text-[var(--color-gold-text)] uppercase">
             {eyebrow}
           </p>
         )}

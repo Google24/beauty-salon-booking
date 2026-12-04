@@ -48,7 +48,7 @@ function Services() {
 
   return (
     <section>
-      <p className="mb-3 text-sm font-medium tracking-[0.18em] text-[var(--color-gold)] uppercase">
+      <p className="mb-3 text-sm font-medium tracking-[0.18em] text-[var(--color-gold-text)] uppercase">
         Уход и красота
       </p>
       <h1 className="text-3xl font-semibold text-[var(--color-plum-deep)] sm:text-4xl">

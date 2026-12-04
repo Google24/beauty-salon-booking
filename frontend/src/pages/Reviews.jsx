@@ -75,7 +75,7 @@ function Reviews() {
 
   return (
     <section>
-      <p className="mb-3 text-sm font-medium tracking-[0.18em] text-[var(--color-gold)] uppercase">
+      <p className="mb-3 text-sm font-medium tracking-[0.18em] text-[var(--color-gold-text)] uppercase">
         Голоса наших гостей
       </p>
       <h1 className="text-3xl font-semibold text-[var(--color-plum-deep)] sm:text-4xl">
@@ -90,7 +90,7 @@ function Reviews() {
         {averageRating !== null && (
           <div>
             <p className="text-3xl font-semibold text-[var(--color-plum)]">
-              {averageRating.toFixed(1)} <span className="text-xl text-[var(--color-gold)]">★</span>
+              {averageRating.toFixed(1)} <span className="text-xl text-[var(--color-gold-text)]">★</span>
             </p>
             <p className="mt-1 text-xs text-[var(--color-muted)]">
               на основе {reviews.length} {reviews.length === 1 ? 'отзыва' : 'отзывов'}
@@ -159,7 +159,7 @@ function Reviews() {
                   </p>
                 </div>
                 <span
-                  className="text-lg text-[var(--color-gold)]"
+                  className="text-lg text-[var(--color-gold-text)]"
                   aria-label={`Оценка ${review.rating} из 5`}
                 >
                   {'★'.repeat(Number(review.rating))}

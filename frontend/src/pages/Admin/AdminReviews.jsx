@@ -16,7 +16,7 @@ import { errorText, formatDateTime } from '../../utils/admin'
 
 function Stars({ rating }) {
   return (
-    <span className="whitespace-nowrap text-[var(--color-gold)]" aria-label={`Оценка ${rating} из 5`}>
+    <span className="whitespace-nowrap text-[var(--color-gold-text)]" aria-label={`Оценка ${rating} из 5`}>
       {'★'.repeat(rating)}
       <span className="text-[var(--color-sand)]">{'★'.repeat(5 - rating)}</span>
     </span>
@@ -100,7 +100,7 @@ export default function AdminReviews() {
     <section>
       <PageHeader
         title="Отзывы"
-        description="Только просмотр: отзывы создаются клиентами через API."
+        description="Отзывы клиентов о завершённых визитах."
         actions={
           <button
             type="button"

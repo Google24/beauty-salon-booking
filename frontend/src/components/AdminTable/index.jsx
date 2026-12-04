@@ -5,7 +5,7 @@ function SortIcon({ direction }) {
     return <span className="ml-1 text-[var(--color-sand)]">↕</span>
   }
 
-  return <span className="ml-1 text-[var(--color-gold)]">{direction === 'asc' ? '↑' : '↓'}</span>
+  return <span className="ml-1 text-[var(--color-gold-text)]">{direction === 'asc' ? '↑' : '↓'}</span>
 }
 
 export default function AdminTable({

@@ -47,7 +47,7 @@ function Home() {
 
       <section>
         <div className="max-w-2xl">
-          <p className="mb-3 text-sm font-medium tracking-[0.18em] text-[var(--color-gold)] uppercase">
+          <p className="mb-3 text-sm font-medium tracking-[0.18em] text-[var(--color-gold-text)] uppercase">
             Почему Atelier Beauté
           </p>
           <h2 className="text-3xl font-semibold text-[var(--color-plum-deep)] sm:text-4xl">
