@@ -1,3 +1,4 @@
+import { SALON_TIME_ZONE } from '../utils/booking'
 import { useEffect, useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import toast from 'react-hot-toast'
@@ -15,6 +16,7 @@ const statusLabels = {
 
 function MyBookings() {
   const { token } = useAuth()
+  const [now, setNow] = useState(() => Date.now())
   const [bookings, setBookings] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
@@ -25,6 +27,11 @@ function MyBookings() {
   const [reviewRating, setReviewRating] = useState(0)
   const [reviewText, setReviewText] = useState('')
   const [reviewSubmitting, setReviewSubmitting] = useState(false)
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 15000)
+    return () => window.clearInterval(timer)
+  }, [])
 
   useEffect(() => {
     let isMounted = true
@@ -154,10 +161,10 @@ function MyBookings() {
 
   return (
     <section>
-      <NavLink to="/profile" className="mb-6 inline-flex items-center gap-2 text-sm font-medium text-[var(--color-plum)] hover:text-[var(--color-gold)]">
+      <NavLink to="/profile" className="mb-6 inline-flex items-center gap-2 text-sm font-medium text-[var(--color-plum)] hover:text-[var(--color-gold-text)]">
         <span aria-hidden="true">←</span> Назад в личный кабинет
       </NavLink>
-      <p className="mb-3 text-sm font-medium tracking-[0.18em] text-[var(--color-gold)] uppercase">
+      <p className="mb-3 text-sm font-medium tracking-[0.18em] text-[var(--color-gold-text)] uppercase">
         Личный кабинет
       </p>
       <h1 className="text-3xl font-semibold text-[var(--color-plum-deep)] sm:text-4xl">
@@ -175,7 +182,7 @@ function MyBookings() {
             const startDate = new Date(booking.start_at)
             const services = booking.services || []
             const serviceNames = services.map((service) => service.service_name).join(', ')
-            const canCancel = booking.status === 'new' || booking.status === 'confirmed'
+            const canCancel = (booking.status === 'new' || booking.status === 'confirmed') && startDate.getTime() > now
 
             return (
               <article
@@ -185,10 +192,11 @@ function MyBookings() {
                 <div className="flex items-start justify-between gap-4">
                   <div>
                     <p className="text-lg font-semibold text-[var(--color-plum)]">
-                      {startDate.toLocaleDateString('ru-RU')}
+                      {startDate.toLocaleDateString('ru-RU', { timeZone: SALON_TIME_ZONE })}
                     </p>
                     <p className="mt-1 text-sm text-[var(--color-muted)]">
                       {startDate.toLocaleTimeString('ru-RU', {
+                      timeZone: SALON_TIME_ZONE,
                         hour: '2-digit',
                         minute: '2-digit',
                       })}
@@ -277,7 +285,7 @@ function MyBookings() {
                     aria-label={`${star} ${star === 1 ? 'звезда' : 'звезды'}`}
                     aria-pressed={reviewRating === star}
                     onClick={() => setReviewRating(star)}
-                    className={`text-3xl transition ${star <= reviewRating ? 'text-[var(--color-gold)]' : 'text-[var(--color-sand)]'} hover:scale-110`}
+                    className={`text-3xl transition ${star <= reviewRating ? 'text-[var(--color-gold-text)]' : 'text-[var(--color-sand)]'} hover:scale-110`}
                   >
                     ★
                   </button>

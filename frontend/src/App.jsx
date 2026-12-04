@@ -59,9 +59,11 @@ function App() {
             <Route path="/reviews" element={<Reviews />} />
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
-            <Route element={<ProtectedRoute />}>
-              <Route path="/booking" element={<Booking />} />
+            <Route path="/booking" element={<Booking />} />
+            <Route element={<ProtectedRoute requiredRole="client" />}>
               <Route path="/my-bookings" element={<MyBookings />} />
+            </Route>
+            <Route element={<ProtectedRoute />}>
               <Route path="/profile" element={<Profile />} />
             </Route>
             <Route element={<ProtectedRoute requiredRole="master" />}>

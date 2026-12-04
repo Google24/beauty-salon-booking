@@ -1,381 +1,183 @@
-import { useEffect, useState } from 'react'
-import toast from 'react-hot-toast'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { createBooking, getSlots } from '../api/bookings'
 import { getMasters } from '../api/masters'
 import { getServices } from '../api/services'
-import { useAuth } from '../context/AuthContext.jsx'
+import BookingSlots from '../components/BookingSlots'
+import { useAuth } from '../context/AuthContext'
+import { addDays, BOOKING_WINDOW_DAYS, getBookingError, salonDate } from '../utils/booking'
 
-function getBookingError(requestError, fallbackMessage) {
-  const responseData = requestError?.data
+const inputClass = 'min-h-11 w-full rounded-xl border border-[var(--color-sand)] bg-[var(--color-ivory)] px-3 py-2 text-[var(--color-ink)]'
 
-  function firstMessage(value) {
-    if (typeof value === 'string') return value.trim() || null
-    if (value && typeof value === 'object') {
-      for (const item of Object.values(value)) {
-        const message = firstMessage(item)
-        if (message) return message
-      }
-    }
-    return null
-  }
-
-  return (
-    firstMessage(responseData?.date) ||
-    firstMessage(responseData?.start_at) ||
-    firstMessage(responseData?.detail) ||
-    firstMessage(responseData) ||
-    fallbackMessage
-  )
-}
-
-function Booking() {
+export default function Booking() {
   const navigate = useNavigate()
-  const [searchParams] = useSearchParams()
-  const initialServiceId = searchParams.get('service') || ''
-  const initialMasterId = searchParams.get('master') || ''
-  const { token } = useAuth()
-  const [masters, setMasters] = useState([])
-  const [services, setServices] = useState([])
-  const [selectedMasterId, setSelectedMasterId] = useState(initialMasterId)
-  const [selectedServiceId, setSelectedServiceId] = useState(initialServiceId)
-  const [mastersLoading, setMastersLoading] = useState(true)
-  const [servicesLoading, setServicesLoading] = useState(true)
-  const [mastersError, setMastersError] = useState(false)
-  const [servicesError, setServicesError] = useState(false)
-  const [date, setDate] = useState('')
-  const [comment, setComment] = useState('')
-  const [slots, setSlots] = useState([])
+  const [params] = useSearchParams()
+  const { token, user } = useAuth()
+  const today = salonDate()
+  const lastDate = addDays(today, BOOKING_WINDOW_DAYS)
+  const [masterId, setMasterId] = useState(params.get('master') || '')
+  const [serviceId, setServiceId] = useState(params.get('service') || '')
+  const [date, setDate] = useState(params.get('date') || today)
+  const [catalog, setCatalog] = useState(null)
+  const [catalogError, setCatalogError] = useState('')
+  const [listing, setListing] = useState(null)
+  const [refresh, setRefresh] = useState(0)
   const [selectedSlot, setSelectedSlot] = useState(null)
-  const [loading, setLoading] = useState(false)
+  const [comment, setComment] = useState('')
   const [bookingLoading, setBookingLoading] = useState(false)
-  const [error, setError] = useState('')
   const [bookingError, setBookingError] = useState('')
-  const [success, setSuccess] = useState('')
-  const [showSlots, setShowSlots] = useState(false)
+  const [search, setSearch] = useState(null)
+  const nextSearch = useRef(null)
 
   useEffect(() => {
-    let isMounted = true
+    let active = true
+    Promise.all([getMasters(), getServices()])
+      .then(([masters, services]) => {
+        if (active) setCatalog({ masters, services })
+      })
+      .catch(() => {
+        if (active) setCatalogError('Не удалось загрузить каталог. Обновите страницу.')
+      })
+    return () => { active = false }
+  }, [])
 
-    async function loadMasters() {
-      try {
-        const data = await getMasters()
-        const masterList = Array.isArray(data) ? data : data.results || []
+  const services = catalog?.services || []
+  const selectedService = services.find((service) => String(service.id) === serviceId)
+  const masters = (catalog?.masters || []).filter((master) =>
+    !selectedService || master.services?.some((service) => service.service_id === selectedService.id),
+  )
+  const master = masters.find((item) => String(item.id) === masterId)
+  const serviceOptions = !selectedService && master
+    ? services.filter((service) => master.services?.some((item) => item.service_id === service.id))
+    : services
+  const canLoad = Boolean(master && selectedService && date >= today && date <= lastDate)
+  const selectionKey = canLoad ? `${masterId}/${serviceId}/${date}/${refresh}` : ''
 
-        if (isMounted) {
-          setMasters(masterList)
-          if (initialMasterId) setSelectedMasterId(initialMasterId)
+  useEffect(() => {
+    if (!selectionKey) return
+    const controller = new AbortController()
+    getSlots(masterId, serviceId, date, controller.signal)
+      .then((slots) => {
+        if (!controller.signal.aborted) setListing({ key: selectionKey, slots })
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) {
+          setListing({ key: selectionKey, error: getBookingError(error, 'Не удалось загрузить свободное время.') })
         }
-      } catch {
-        if (isMounted) {
-          setMastersError(true)
-        }
-      } finally {
-        if (isMounted) {
-          setMastersLoading(false)
-        }
-      }
-    }
+      })
+    return () => controller.abort()
+  }, [selectionKey, masterId, serviceId, date])
 
-    async function loadServices() {
-      try {
-        const data = await getServices()
+  useEffect(() => () => nextSearch.current?.abort(), [])
 
-        if (isMounted) {
-          setServices(data)
-          if (initialServiceId) setSelectedServiceId(initialServiceId)
-        }
-      } catch {
-        if (isMounted) {
-          setServicesError(true)
-        }
-      } finally {
-        if (isMounted) {
-          setServicesLoading(false)
-        }
-      }
-    }
-
-    loadMasters()
-    loadServices()
-
-    return () => {
-      isMounted = false
-    }
-  }, [initialMasterId, initialServiceId])
-
-  async function handleSubmit(event) {
-    event.preventDefault()
-
-    if (!selectedMasterId || !selectedServiceId) {
-      setError('Сначала выберите мастера и услугу')
-      return
-    }
-
-    setLoading(true)
-    setError('')
-    setBookingError('')
-    setSuccess('')
+  function resetChoice() {
+    nextSearch.current?.abort()
+    setSearch(null)
     setSelectedSlot(null)
-    setShowSlots(true)
+    setBookingError('')
+  }
+
+  function chooseDate(value) {
+    resetChoice()
+    setDate(value)
+  }
+
+  async function findNextDate() {
+    nextSearch.current?.abort()
+    const controller = new AbortController()
+    nextSearch.current = controller
+    setSearch({ loading: true })
 
     try {
-      const data = await getSlots(
-        Number(selectedMasterId),
-        Number(selectedServiceId),
-        date,
-      )
-      setSlots(Array.isArray(data) ? data : data.results || [])
-    } catch (requestError) {
-      setSlots([])
-      const slotError = getBookingError(
-        requestError,
-        'Слоты не найдены или ошибка сервера',
-      )
-      setError(slotError)
-      toast.error(slotError)
-    } finally {
-      setLoading(false)
+      const dates = Array.from({ length: 7 }, (_, index) => addDays(date, index + 1))
+        .filter((value) => value <= lastDate)
+      const results = await Promise.all(dates.map((value) => getSlots(masterId, serviceId, value, controller.signal)))
+      if (controller.signal.aborted) return
+      const next = dates[results.findIndex((slots) => slots.length > 0)]
+      setSearch(next ? { date: next } : { error: 'На следующие 7 дней свободного времени нет.' })
+    } catch (error) {
+      if (!controller.signal.aborted) setSearch({ error: getBookingError(error, 'Не удалось проверить ближайшие даты.') })
     }
   }
 
-  function handleMasterChange(event) {
-    setSelectedMasterId(event.target.value)
-    setSlots([])
-    setSelectedSlot(null)
-    setShowSlots(false)
-    setError('')
-  }
-
-  function handleServiceChange(event) {
-    setSelectedServiceId(event.target.value)
-    setSlots([])
-    setSelectedSlot(null)
-    setShowSlots(false)
-    setError('')
-  }
-
-  function handleSlotSelect(slot) {
-    setSelectedSlot(slot)
-    setBookingError('')
-    setSuccess('')
-  }
-
-  async function handleBookingConfirm() {
-    if (!selectedSlot || !token) {
-      setBookingError('Для создания записи необходимо войти в аккаунт.')
-      return
-    }
-
+  async function confirmBooking() {
+    if (!selectedSlot || !token || user?.role !== 'client' || bookingLoading) return
     setBookingLoading(true)
     setBookingError('')
-
     try {
-      await createBooking(
-        {
-          master: Number(selectedMasterId),
-          service_ids: [Number(selectedServiceId)],
-          workplace: selectedSlot.workplace_id,
-          start_at: selectedSlot.start_at,
-          comment,
-        },
-        token,
-      )
-      setSuccess('Вы успешно записаны!')
-      window.setTimeout(() => navigate('/profile'), 800)
-    } catch (requestError) {
-      const serverError = getBookingError(
-        requestError,
-        'Не удалось создать запись. Попробуйте выбрать другое время.',
-      )
-      setBookingError(serverError)
-      toast.error(serverError)
+      await createBooking({
+        master: Number(masterId),
+        service_ids: [Number(serviceId)],
+        workplace: selectedSlot.workplace_id,
+        start_at: selectedSlot.start_at,
+        comment,
+      }, token)
+      navigate('/my-bookings')
+    } catch (error) {
+      setBookingError(getBookingError(error, 'Не удалось создать запись.'))
+      setSelectedSlot(null)
+      setRefresh((value) => value + 1)
     } finally {
       setBookingLoading(false)
     }
   }
 
-  const canSearchSlots =
-    !loading &&
-    !mastersLoading &&
-    !servicesLoading &&
-    Boolean(selectedMasterId) &&
-    Boolean(selectedServiceId)
+  function changeService(value) {
+    resetChoice()
+    setServiceId(value)
+    if (value && master && !master.services?.some((service) => String(service.service_id) === value)) setMasterId('')
+  }
+
+  const currentListing = listing?.key === selectionKey ? listing : null
+  const loginFrom = `/booking?${new URLSearchParams({ master: masterId, service: serviceId, date })}`
 
   return (
-    <section className="mx-auto w-full max-w-2xl min-w-0">
-      <p className="mb-3 text-sm font-medium tracking-[0.18em] text-[var(--color-gold)] uppercase">
-        Онлайн-запись
-      </p>
-      <h1 className="text-3xl font-semibold text-[var(--color-plum-deep)] sm:text-4xl">
-        Выберите удобное время
-      </h1>
-
-      <form
-        onSubmit={handleSubmit}
-        className="mt-8 rounded-2xl bg-[var(--color-white)] p-6 shadow-[0_14px_35px_rgba(74,48,71,0.1)] ring-1 ring-[var(--color-sand)]/70"
-      >
-        <label
-          htmlFor="booking-master"
-          className="mb-2 block text-sm font-medium text-[var(--color-plum)]"
-        >
-          Мастер
-        </label>
-        {mastersLoading && <p className="mb-4 text-sm text-[var(--color-muted)]">Загрузка мастеров...</p>}
-        {mastersError && <p className="mb-4 text-sm text-[#8e3f4a]">Не удалось загрузить мастеров</p>}
-        {!mastersLoading && !mastersError && masters.length === 0 && (
-          <p className="mb-4 text-sm text-[var(--color-muted)]">Мастера не найдены</p>
-        )}
-        {!mastersLoading && !mastersError && masters.length > 0 && (
-          <select
-            id="booking-master"
-            value={selectedMasterId}
-            onChange={handleMasterChange}
-            className="mb-5 w-full rounded-xl border border-[var(--color-sand)] bg-[var(--color-ivory)] px-4 py-3 text-[var(--color-ink)] outline-none transition focus:border-[var(--color-gold)]"
-          >
-            <option value="">Выберите мастера</option>
-            {masters.map((master) => (
-              <option key={master.id} value={master.id}>
-                {master.display_name || master.name || `Мастер #${master.id}`}
-              </option>
-            ))}
-          </select>
-        )}
-
-        <label
-          htmlFor="booking-service"
-          className="mb-2 block text-sm font-medium text-[var(--color-plum)]"
-        >
-          Услуга
-        </label>
-        {servicesLoading && <p className="mb-4 text-sm text-[var(--color-muted)]">Загрузка услуг...</p>}
-        {servicesError && <p className="mb-4 text-sm text-[#8e3f4a]">Не удалось загрузить услуги</p>}
-        {!servicesLoading && !servicesError && services.length === 0 && (
-          <p className="mb-4 text-sm text-[var(--color-muted)]">Услуги не найдены</p>
-        )}
-        {!servicesLoading && !servicesError && services.length > 0 && (
-          <select
-            id="booking-service"
-            value={selectedServiceId}
-            onChange={handleServiceChange}
-            className="mb-5 w-full rounded-xl border border-[var(--color-sand)] bg-[var(--color-ivory)] px-4 py-3 text-[var(--color-ink)] outline-none transition focus:border-[var(--color-gold)]"
-          >
-            <option value="">Выберите услугу</option>
-            {services.map((service) => (
-              <option key={service.id} value={service.id}>
-                {service.name || service.title || `Услуга #${service.id}`}
-              </option>
-            ))}
-          </select>
-        )}
-
-        <label
-          htmlFor="booking-date"
-          className="mb-2 block text-sm font-medium text-[var(--color-plum)]"
-        >
-          Дата записи
-        </label>
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
-          <input
-            id="booking-date"
-            type="date"
-            value={date}
-            onChange={(event) => setDate(event.target.value)}
-            required
-            className="min-h-12 w-full rounded-xl border border-[var(--color-sand)] bg-[var(--color-ivory)] px-4 py-3 text-[var(--color-ink)] outline-none transition focus:border-[var(--color-gold)]"
-          />
-          <button
-            type="submit"
-            disabled={!canSearchSlots}
-            className="min-h-12 w-full shrink-0 rounded-xl bg-[var(--color-plum)] px-5 py-3 font-medium text-[var(--color-white)] transition hover:bg-[var(--color-plum-deep)] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
-          >
-            Показать свободное время
-          </button>
-        </div>
-
-        <label
-          htmlFor="booking-comment"
-          className="mt-5 mb-2 block text-sm font-medium text-[var(--color-plum)]"
-        >
-          Комментарий к записи
-        </label>
-        <textarea
-          id="booking-comment"
-          value={comment}
-          onChange={(event) => setComment(event.target.value)}
-          rows="3"
-          placeholder="Например, пожелания к визиту"
-          className="w-full resize-y rounded-xl border border-[var(--color-sand)] bg-[var(--color-ivory)] px-4 py-3 text-[var(--color-ink)] outline-none transition focus:border-[var(--color-gold)]"
+    <section className="mx-auto w-full max-w-3xl">
+      <h1 className="text-3xl font-semibold text-[var(--color-plum-deep)]">Онлайн-запись</h1>
+      {catalogError && <p className="mt-4 text-[#8e3f4a]" role="alert">{catalogError}</p>}
+      {!catalog && !catalogError && <p className="mt-4">Загружаем услуги и мастеров…</p>}
+      {catalog && (
+        <fieldset disabled={bookingLoading} className="mt-6 grid gap-4 rounded-2xl bg-white p-5 ring-1 ring-[var(--color-sand)] sm:grid-cols-3">
+          <label className="grid gap-1 text-sm font-medium">
+            Услуга
+            <select className={inputClass} value={selectedService ? serviceId : ''} onChange={(event) => changeService(event.target.value)}>
+              <option value="">Выберите услугу</option>
+              {serviceOptions.map((service) => <option key={service.id} value={service.id}>{service.name}</option>)}
+            </select>
+          </label>
+          <label className="grid gap-1 text-sm font-medium">
+            Мастер
+            <select className={inputClass} value={master ? masterId : ''} onChange={(event) => { resetChoice(); setMasterId(event.target.value) }}>
+              <option value="">{masters.length ? 'Выберите мастера' : 'Нет доступных мастеров'}</option>
+              {masters.map((item) => <option key={item.id} value={item.id}>{item.display_name}</option>)}
+            </select>
+          </label>
+          <label className="grid gap-1 text-sm font-medium">
+            Дата визита
+            <input className={inputClass} type="date" min={today} max={lastDate} value={date} onChange={(event) => chooseDate(event.target.value)} />
+          </label>
+          {date && (date < today || date > lastDate) && (
+            <p className="text-sm text-[#8e3f4a] sm:col-span-3">Выберите дату в пределах ближайших 90 дней.</p>
+          )}
+          {user?.role === 'client' && (
+            <label className="grid gap-1 text-sm font-medium sm:col-span-3">
+              Комментарий к записи
+              <textarea className={inputClass} rows={2} value={comment} onChange={(event) => setComment(event.target.value)} />
+            </label>
+          )}
+        </fieldset>
+      )}
+      {canLoad && (
+        <BookingSlots
+          slots={currentListing?.slots || []} selectedSlot={selectedSlot} selectSlot={setSelectedSlot}
+          loading={!currentListing} error={currentListing?.error} selectedDate={date}
+          nextDay={() => chooseDate(addDays(date, 1))} canSearchNext={date < lastDate}
+          onSearchNext={findNextDate} searchingNext={search?.loading} searchError={search?.error}
+          nextDate={search?.date} onSelectDate={chooseDate}
+          user={user} loginFrom={loginFrom} onConfirm={confirmBooking}
+          bookingLoading={bookingLoading} bookingError={bookingError}
         />
-        {(!selectedMasterId || !selectedServiceId) && !mastersLoading && !servicesLoading && (
-          <p className="mt-3 text-sm text-[var(--color-muted)]">
-            Сначала выберите мастера и услугу
-          </p>
-        )}
-      </form>
-
-      {showSlots && (
-        <div className="mt-8">
-          <h2 className="text-xl font-semibold text-[var(--color-plum)]">
-            Доступное время
-          </h2>
-
-          {loading && <p className="mt-4 text-[var(--color-muted)]">Загрузка слотов...</p>}
-          {error && <p className="mt-4 text-[#8e3f4a]">{error}</p>}
-          {!loading && !error && slots.length === 0 && (
-            <p className="mt-4 text-[var(--color-muted)]">Нет свободного времени на эту дату</p>
-          )}
-
-          {!loading && !error && slots.length > 0 && (
-            <div className="mt-4 flex flex-wrap gap-3">
-              {slots.map((slot) => (
-                <button
-                  key={slot.start_at}
-                  type="button"
-                  onClick={() => handleSlotSelect(slot)}
-                  className={`rounded-xl border px-5 py-3 font-medium transition ${
-                    selectedSlot?.start_at === slot.start_at
-                      ? 'border-[var(--color-gold)] bg-[var(--color-plum)] text-[var(--color-white)]'
-                      : 'border-[var(--color-plum)] bg-[var(--color-white)] text-[var(--color-plum)] hover:bg-[var(--color-plum)] hover:text-[var(--color-white)]'
-                  }`}
-                >
-                  {new Date(slot.start_at).toLocaleTimeString('ru-RU', {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })}
-                </button>
-              ))}
-            </div>
-          )}
-
-          {selectedSlot && (
-            <div className="mt-6 rounded-2xl bg-[var(--color-white)] p-5 ring-1 ring-[var(--color-sand)]/70">
-              <p className="text-sm text-[var(--color-muted)]">
-                Выбрано время:{' '}
-                <span className="font-semibold text-[var(--color-plum)]">
-                  {new Date(selectedSlot.start_at).toLocaleTimeString('ru-RU', {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })}
-                </span>
-              </p>
-              <button
-                type="button"
-                onClick={handleBookingConfirm}
-                disabled={bookingLoading}
-                className="mt-4 min-h-12 w-full rounded-xl bg-[var(--color-gold)] px-5 py-3 font-medium text-[var(--color-plum-deep)] transition hover:bg-[var(--color-blush)] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
-              >
-                {bookingLoading ? 'Подтверждение...' : 'Подтвердить запись'}
-              </button>
-            </div>
-          )}
-
-          {success && <p className="mt-4 text-[#3f7659]">{success}</p>}
-          {bookingError && <p className="mt-4 text-[#8e3f4a]">{bookingError}</p>}
-        </div>
       )}
     </section>
   )
 }
-
-export default Booking
