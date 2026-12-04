@@ -200,9 +200,10 @@ export default function AdminBookings() {
     {
       key: 'actions',
       label: '',
-      render: () => (
+      render: (row) => (
         <button
           type="button"
+          onClick={() => openDetail(row)}
           className="rounded-lg border border-[var(--color-sand)] px-3 py-1.5 text-xs text-[var(--color-plum)]"
         >
           Открыть
