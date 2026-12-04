@@ -1,15 +1,16 @@
-from django.shortcuts import render
+from django.db import transaction
+from django.shortcuts import get_object_or_404
 from django.db.models import Prefetch
-from rest_framework import permissions, viewsets, serializers
+from rest_framework import permissions, status, viewsets, serializers
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.filters import SearchFilter
+from config.api_filters import integer_param
 from accounts.permissions import (
     IsAdminOrMasterForSchedule,
     IsAdminOrReadOnly,
 )
-from catalog.models import Service
-from .models import Master, MasterAbsence, MasterService, WorkSchedule
+from .models import Master, MasterAbsence, MasterService, WorkSchedule, upcoming_bookings
 from .serializers import (
     MasterAbsenceSerializer,
     MasterSerializer,
@@ -55,9 +56,9 @@ class MasterViewSet(viewsets.ModelViewSet):
         )
 
         if not is_admin and self.request.method in permissions.SAFE_METHODS:
-            queryset = queryset.filter(is_active=True)
+            queryset = queryset.filter(is_active=True, user__is_active=True)
 
-        service_id = self.request.query_params.get("service")
+        service_id = integer_param(self.request.query_params, "service")
 
         if service_id:
             queryset = queryset.filter(
@@ -66,6 +67,21 @@ class MasterViewSet(viewsets.ModelViewSet):
             ).distinct()
 
         return queryset
+
+    @transaction.atomic
+    def destroy(self, request, *args, **kwargs):
+        master = get_object_or_404(Master.objects.select_for_update(), pk=self.get_object().pk)
+        if upcoming_bookings(master.pk).exists():
+            return Response(
+                {"detail": "У мастера есть незавершённые визиты. Сначала обработайте эти записи."},
+                status=status.HTTP_409_CONFLICT,
+            )
+        if master.bookings.exists():
+            master.is_active = False
+            master.save(update_fields=("is_active",))
+            return Response(self.get_serializer(master).data)
+        master.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(
         detail=True,
@@ -99,7 +115,7 @@ class MasterServiceViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         queryset = super().get_queryset()
-        master_id = self.request.query_params.get("master")
+        master_id = integer_param(self.request.query_params, "master")
 
         if master_id:
             queryset = queryset.filter(master_id=master_id)
@@ -110,12 +126,16 @@ class MasterServiceViewSet(viewsets.ModelViewSet):
 class WorkScheduleViewSet(viewsets.ModelViewSet):
     queryset = WorkSchedule.objects.select_related("master", "master__user")
     serializer_class = WorkScheduleSerializer
-    permission_classes = (IsAdminOrMasterForSchedule,)
+
+    def perform_destroy(self, instance):
+        if instance.affected_bookings().exists():
+            raise serializers.ValidationError("На эту смену уже есть записи.")
+        instance.delete()
 
     def get_queryset(self):
         queryset = super().get_queryset()
         user = self.request.user
-        master_id = self.request.query_params.get("master")
+        master_id = integer_param(self.request.query_params, "master")
 
         if user.is_authenticated and user.role == "master":
             queryset = queryset.filter(master__user=user)
@@ -123,25 +143,6 @@ class WorkScheduleViewSet(viewsets.ModelViewSet):
             queryset = queryset.filter(master_id=master_id)
 
         return queryset
-    def perform_create(self, serializer):
-        user = self.request.user
-
-        if user.role == "master":
-            try:
-                master = user.master_profile
-            except Master.DoesNotExist:
-                raise serializers.ValidationError(
-                    {
-                        "master": (
-                            "Для пользователя не создан профиль мастера."
-                        )
-                    }
-                )
-
-            serializer.save(master=master)
-            return
-
-        serializer.save()
 
 
 class MasterAbsenceViewSet(viewsets.ModelViewSet):
@@ -152,7 +153,7 @@ class MasterAbsenceViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         queryset = super().get_queryset()
 
-        master_id = self.request.query_params.get("master")
+        master_id = integer_param(self.request.query_params, "master")
 
         if master_id:
             queryset = queryset.filter(master_id=master_id)
