@@ -3,6 +3,23 @@ from django.conf import settings
 from django.core.validators import MinValueValidator, MaxValueValidator
 
 
+class WaitlistEntry(models.Model):
+    client = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    master = models.ForeignKey("masters.Master", on_delete=models.CASCADE)
+    service = models.ForeignKey("catalog.Service", on_delete=models.CASCADE)
+    date = models.DateField()
+    fulfilled_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("client", "master", "service", "date"),
+                condition=models.Q(fulfilled_at__isnull=True),
+                name="unique_pending_waitlist_entry",
+            ),
+        ]
+
+
 class Booking(models.Model):
     class Status(models.TextChoices):
         NEW = "new", "Новая"

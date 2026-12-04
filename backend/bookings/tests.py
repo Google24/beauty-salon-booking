@@ -114,6 +114,59 @@ class SalonJourneysTests(APITestCase):
         self.assertTrue(any(slot["start_at"] == self.visit_time().isoformat() for slot in self.find_slots().data))
         self.assertEqual(self.client.post(self.booking_url(booking_id, "cancel/")).status_code, 400)
 
+    def test_waitlist_after_reschedule_handles_a_taken_slot_and_allows_retry(self):
+        schedule = self.master.work_schedules.get()
+        schedule.end_time = time(11, 10)
+        schedule.save(update_fields=["end_time"])
+        tomorrow = self.now.date() + timedelta(days=1)
+        WorkSchedule.objects.create(
+            master=self.master, weekday=tomorrow.weekday(), start_time=time(10), end_time=time(12),
+        )
+        original_time = self.visit_time(10, 15)
+        self.client.force_authenticate(self.client_user)
+        original_id = self.book(original_time).data["id"]
+        list_url = "/api/bookings/waitlist/"
+        request = {"master": self.master.pk, "service": self.service.pk, "date": self.now.date()}
+        self.client.force_authenticate(self.other_client)
+        response = self.client.post(list_url, request)
+        self.assertEqual(response.status_code, 201, response.data)
+        entry_id = response.data["id"]
+        self.assertEqual(self.client.post(list_url, request).data["id"], entry_id)
+        slots_url = f"{list_url}{entry_id}/slots/"
+        confirm_url = f"{list_url}{entry_id}/confirm/"
+        self.assertEqual(self.client.get(slots_url).data, [])
+
+        self.client.force_authenticate(self.client_user)
+        self.assertEqual(self.client.get(slots_url).status_code, 404)
+        self.assertEqual(self.client.get(list_url).data, [])
+        move = self.client.post(self.booking_url(original_id, "reschedule/"), {
+            "expected_start_at": original_time.isoformat(),
+            "start_at": (original_time + timedelta(days=1)).isoformat(),
+            "workplace": self.workplace.pk,
+        }, format="json")
+        self.assertEqual(move.status_code, 200, move.data)
+
+        self.client.force_authenticate(self.other_client)
+        slot = self.client.get(slots_url).data[0]
+        self.assertEqual(slot["start_at"], original_time.isoformat())
+        payload = {"start_at": slot["start_at"], "workplace": slot["workplace_id"]}
+
+        self.client.force_authenticate(self.client_user)
+        competing = self.book(original_time)
+        self.assertEqual(competing.status_code, 201, competing.data)
+        self.client.force_authenticate(self.other_client)
+        self.assertEqual(self.client.post(confirm_url, payload).status_code, 409)
+        self.assertEqual(self.client.get(list_url).data[0]["id"], entry_id)
+
+        self.client.force_authenticate(self.client_user)
+        self.assertEqual(self.client.post(self.booking_url(competing.data["id"], "cancel/")).status_code, 200)
+        self.client.force_authenticate(self.other_client)
+        confirmation = self.client.post(confirm_url, payload)
+        self.assertEqual(confirmation.status_code, 201, confirmation.data)
+        self.assertEqual(Booking.objects.get(pk=confirmation.data["id"]).client, self.other_client)
+        self.assertEqual(self.client.get(list_url).data, [])
+        self.assertEqual(self.client.post(confirm_url, payload).status_code, 404)
+
     def test_booking_rejects_bad_time_and_workplace(self):
         self.client.force_authenticate(self.client_user)
         self.assertEqual(self.book(self.visit_time(10)).status_code, 400)
