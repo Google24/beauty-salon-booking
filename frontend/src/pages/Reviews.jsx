@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { getPublicReviews } from '../api/bookings'
+import { useAuth } from '../context/AuthContext'
 import { getMasters } from '../api/masters'
 
 const RATING_FILTERS = [
@@ -19,6 +20,7 @@ function formatDate(value) {
 }
 
 function Reviews() {
+  const { canBrowseBooking } = useAuth()
   const [searchParams] = useSearchParams()
   const [reviews, setReviews] = useState([])
   const [masters, setMasters] = useState([])
@@ -82,8 +84,8 @@ function Reviews() {
         Отзывы
       </h1>
       <p className="mt-3 max-w-xl text-sm text-[var(--color-muted)]">
-        Мнения клиентов о работе мастеров салона. Отзыв можно оставить в личном
-        кабинете после завершённой записи.
+        Мнения клиентов о работе мастеров салона.{' '}
+        {canBrowseBooking && 'Отзыв можно оставить в личном кабинете после завершённой записи.'}
       </p>
 
       <div className="mt-6 flex flex-wrap items-center gap-x-8 gap-y-4 rounded-2xl bg-[var(--color-white)] p-5 shadow-[0_14px_35px_rgba(74,48,71,0.08)] ring-1 ring-[var(--color-sand)]/70">
@@ -139,7 +141,7 @@ function Reviews() {
         <div className="mt-8 rounded-2xl bg-[var(--color-white)] p-8 text-center shadow ring-1 ring-[var(--color-sand)]/70">
           <p className="text-lg font-medium text-[var(--color-plum)]">Отзывов пока нет</p>
           <p className="mt-2 text-sm text-[var(--color-muted)]">
-            Станьте первым — оставьте отзыв после визита в личном кабинете.
+            {canBrowseBooking ? 'Оставьте отзыв после визита в личном кабинете.' : 'По выбранным условиям нет отзывов.'}
           </p>
         </div>
       ) : (

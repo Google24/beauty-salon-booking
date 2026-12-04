@@ -14,7 +14,7 @@ import Profile from './pages/Profile'
 import Register from './pages/Register'
 import Reviews from './pages/Reviews'
 import Services from './pages/Services'
-import ProtectedRoute from './routes/ProtectedRoute'
+import ProtectedRoute, { BookingAccess } from './routes/ProtectedRoute'
 
 const AdminDashboard = lazy(() => import('./pages/Admin/AdminDashboard'))
 const AdminUsers = lazy(() => import('./pages/Admin/AdminUsers'))
@@ -59,7 +59,9 @@ function App() {
             <Route path="/reviews" element={<Reviews />} />
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
-            <Route path="/booking" element={<Booking />} />
+            <Route element={<BookingAccess />}>
+              <Route path="/booking" element={<Booking />} />
+            </Route>
             <Route element={<ProtectedRoute requiredRole="client" />}>
               <Route path="/my-bookings" element={<MyBookings />} />
             </Route>

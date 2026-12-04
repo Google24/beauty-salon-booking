@@ -73,6 +73,20 @@ class SalonJourneysTests(APITestCase):
             "status": new_status,
         }, format="json")
 
+    def test_admin_can_assign_available_master_account_only_once(self):
+        self.client.force_authenticate(self.admin)
+        users_url = "/api/auth/users/"
+        options = {"available_for_master": "1"}
+        self.assertEqual(self.client.get(users_url, options).data, [])
+        self.client.patch(f"{users_url}{self.other_client.pk}/", {"role": "master"})
+        available = self.client.get(users_url, options).data
+        self.assertEqual([user["id"] for user in available], [self.other_client.pk])
+        profile = {"user": self.other_client.pk, "display_name": "Новый мастер",
+                   "specialization": Master.Specialization.MANICURE}
+        self.assertEqual(self.client.post("/api/masters/", profile).status_code, 201)
+        self.assertEqual(self.client.get(users_url, options).data, [])
+        self.assertEqual(self.client.post("/api/masters/", profile).status_code, 400)
+
     def test_guest_slots_show_only_future_and_compatible_resources(self):
         response = self.find_slots()
         self.assertEqual(response.status_code, 200)

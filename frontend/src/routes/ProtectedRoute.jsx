@@ -12,6 +12,15 @@ function Loading() {
   )
 }
 
+export function BookingAccess() {
+  const { token, ready, user, canBrowseBooking } = useAuth()
+  if (token && !ready) return <Loading />
+  if (canBrowseBooking) return <Outlet />
+  if (user?.is_superuser || user?.role === 'admin') return <Navigate to="/admin/bookings" replace />
+  if (user?.role === 'master') return <Navigate to="/master/bookings" replace />
+  return <Navigate to="/login" replace />
+}
+
 function ProtectedRoute({ adminOnly = false, requiredRole = null }) {
   const { token, user, ready } = useAuth()
   const location = useLocation()

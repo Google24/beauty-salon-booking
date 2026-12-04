@@ -1,3 +1,4 @@
+import { useAuth } from '../context/AuthContext'
 import { useEffect, useState } from 'react'
 import SkeletonCard from '../components/SkeletonCard'
 import { NavLink } from 'react-router-dom'
@@ -11,6 +12,7 @@ function mediaUrl(value) {
 }
 
 function Services() {
+  const { canBrowseBooking } = useAuth()
   const [services, setServices] = useState([])
   const [search, setSearch] = useState('')
   const [loading, setLoading] = useState(true)
@@ -103,7 +105,7 @@ function Services() {
                 <p className="mt-2 text-sm text-[var(--color-muted)]">
                   Длительность: {duration ? `${duration} мин` : 'не указана'}
                 </p>
-                <span className="mt-5 inline-flex rounded-lg bg-[var(--color-plum)] px-4 py-2 text-sm font-medium text-white">Выбрать мастера →</span>
+                <span className="mt-5 inline-flex rounded-lg bg-[var(--color-plum)] px-4 py-2 text-sm font-medium text-white">{canBrowseBooking ? 'Выбрать мастера →' : 'Посмотреть мастеров →'}</span>
               </NavLink>
             )
           })}
