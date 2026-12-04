@@ -1,14 +1,52 @@
-from django.contrib import admin
+from django.contrib import admin, messages
+from django.core.exceptions import PermissionDenied
+from django.template.response import TemplateResponse
+from rest_framework.exceptions import APIException
+
+from .admin_forms import AdminBookingForm
+from .lifecycle import change_booking_status
 
 from .models import Booking, BookingHistory, BookingService, Review
 
 
-class BookingServiceInline(admin.TabularInline):
+class ReadOnlyAdmin:
+    def has_add_permission(self, request, obj=None):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+class BookingServiceInline(ReadOnlyAdmin, admin.TabularInline):
     model = BookingService
-    extra = 1
+    extra = 0
 
 
-class BookingHistoryInline(admin.TabularInline):
+def status_action(new_status, label):
+    @admin.action(description=label, permissions=["change"])
+    def apply(modeladmin, request, queryset):
+        for booking_id in queryset.values_list("pk", flat=True):
+            try:
+                change_booking_status(booking_id, new_status, actor=request.user)
+            except APIException as error:
+                details = error.detail
+                message = next(iter(details.values())) if isinstance(details, dict) else details
+                if isinstance(message, list):
+                    message = message[0]
+                modeladmin.message_user(request, f"Запись №{booking_id}. {message}", messages.ERROR)
+            except Booking.DoesNotExist:
+                modeladmin.message_user(request, f"Запись №{booking_id} уже удалена.", messages.ERROR)
+            else:
+                modeladmin.message_user(request, f"Статус записи №{booking_id} изменён.", messages.SUCCESS)
+
+    apply.__name__ = f"mark_{new_status}"
+    return apply
+
+
+class BookingHistoryInline(ReadOnlyAdmin, admin.TabularInline):
     model = BookingHistory
     extra = 0
     readonly_fields = (
@@ -30,6 +68,9 @@ class ReviewAdmin(admin.ModelAdmin):
         "text",
     )
     readonly_fields = ("booking", "created_at")
+
+    def has_add_permission(self, request):
+        return False
 
 
 @admin.register(Booking)
@@ -57,35 +98,48 @@ class BookingAdmin(admin.ModelAdmin):
         "master__display_name",
     )
     readonly_fields = (
-        "created_at",
-        "total_price",
+        "client", "master", "workplace", "start_at", "end_at",
+        "status", "comment", "created_at", "total_price",
     )
-    inlines = (
-        BookingServiceInline,
-        BookingHistoryInline,
+    inlines = (BookingServiceInline, BookingHistoryInline)
+    actions = (
+        status_action(Booking.Status.CONFIRMED, "Подтвердить записи"),
+        status_action(Booking.Status.IN_PROGRESS, "Начать визиты"),
+        status_action(Booking.Status.DONE, "Завершить визиты"),
+        status_action(Booking.Status.CANCELLED, "Отменить записи"),
+        status_action(Booking.Status.NO_SHOW, "Отметить неявку"),
     )
 
-    def save_model(self, request, obj, form, change):
-        old_status = None
-        if change:
-            old_status = (
-                Booking.objects
-                .filter(pk=obj.pk)
-                .values_list("status", flat=True)
-                .first()
-            )
-        super().save_model(request, obj, form, change)
-        if change and old_status and old_status != obj.status:
-            BookingHistory.objects.create(
-                booking=obj,
-                from_status=old_status,
-                to_status=obj.status,
-                changed_by=request.user,
-                comment="Статус изменён через Django Admin.",
-            )
+    def add_view(self, request, form_url="", extra_context=None):
+        if not self.has_add_permission(request):
+            raise PermissionDenied
+        form = AdminBookingForm(request.POST if request.method == "POST" else None)
+        if request.method == "POST" and form.is_valid():
+            try:
+                booking = form.save(request.user)
+            except APIException as error:
+                details = error.detail
+                if isinstance(details, dict):
+                    for key, value in details.items():
+                        form.add_error(key if key in form.fields else None, value)
+                else:
+                    form.add_error(None, details)
+            else:
+                self.log_addition(request, booking, "Создана запись.")
+                return self.response_add(request, booking)
+        request.current_app = self.admin_site.name
+        context = {
+            **self.admin_site.each_context(request),
+            "title": "Добавить запись",
+            "opts": self.model._meta,
+            "form": form,
+            **(extra_context or {}),
+        }
+        return TemplateResponse(request, "admin/bookings/booking/add_booking.html", context)
+
 
 @admin.register(BookingService)
-class BookingServiceAdmin(admin.ModelAdmin):
+class BookingServiceAdmin(ReadOnlyAdmin, admin.ModelAdmin):
     list_display = (
         "booking",
         "service",
@@ -100,7 +154,7 @@ class BookingServiceAdmin(admin.ModelAdmin):
 
 
 @admin.register(BookingHistory)
-class BookingHistoryAdmin(admin.ModelAdmin):
+class BookingHistoryAdmin(ReadOnlyAdmin, admin.ModelAdmin):
     list_display = (
         "booking",
         "from_status",

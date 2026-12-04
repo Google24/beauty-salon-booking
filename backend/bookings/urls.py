@@ -1,11 +1,8 @@
 from django.urls import path
 from rest_framework.routers import DefaultRouter
-from .views import (
-    AvailableSlotsView,
-    BookingViewSet,
-    PublicReviewViewSet,
-    ReviewViewSet,
-)
+from .review_views import PublicReviewViewSet, ReviewViewSet
+from .slot_views import AvailableSlotsView
+from .views import BookingViewSet
 
 router = DefaultRouter()
 router.register("bookings", BookingViewSet, basename="booking")

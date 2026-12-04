@@ -1,14 +1,17 @@
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 from django.conf import settings
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
-from catalog.models import Service, Workplace
+from catalog.models import Workplace
 from masters.models import Master, MasterAbsence, MasterService, WorkSchedule
 from .models import Booking, BookingHistory, BookingService
 from .exceptions import BookingConflictError
+
+BOOKING_WINDOW_DAYS = 90
+SLOT_STEP = timedelta(minutes=15)
 
 ACTIVE_BOOKING_STATUSES = (
     Booking.Status.NEW,
@@ -49,6 +52,9 @@ def validate_workplace_for_services(workplace, services):
 
 
 def calculate_services(master, services):
+    if not services or any(not service.is_active for service in services):
+        raise ValidationError({"service_ids": "Выберите доступную услугу."})
+
     service_ids = [service.id for service in services]
 
     if len(service_ids) != len(set(service_ids)):
@@ -140,6 +146,10 @@ def validate_master_schedule(master, start_at, end_at):
             "Для рабочего дня не указано время смены."
         )
 
+    shift_start = datetime.combine(local_start.date(), schedule.start_time)
+    if (local_start.replace(tzinfo=None) - shift_start) % SLOT_STEP:
+        raise ValidationError({"start_at": "Выберите время из списка свободных слотов."})
+
     if (
         local_start.time() < schedule.start_time
         or local_end.time() > schedule.end_time
@@ -180,6 +190,7 @@ def create_booking(
     services,
     start_at,
     comment="",
+    actor=None,
 ):
     try:
         master = (
@@ -201,7 +212,7 @@ def create_booking(
             {"workplace": "Рабочее место не найдено."}
         )
 
-    if not master.is_active:
+    if not master.is_active or not master.user.is_active:
         raise ValidationError(
             {"master": "Мастер сейчас недоступен."}
         )
@@ -211,10 +222,11 @@ def create_booking(
             {"workplace": "Рабочее место сейчас недоступно."}
         )
     
-    if start_at <= timezone.now():
-        raise ValidationError(
-            {"start_at": "Нельзя создать запись в прошлом."}
-        )
+    now = timezone.now()
+    if start_at <= now:
+        raise ValidationError({"start_at": "Нельзя создать запись в прошлом."})
+    if timezone.localdate(start_at) > timezone.localdate(now) + timedelta(days=BOOKING_WINDOW_DAYS):
+        raise ValidationError({"start_at": "Записаться можно не более чем на 90 дней вперёд."})
     
     total_duration, total_price, master_services = (
         calculate_services(master, services)
@@ -281,169 +293,8 @@ def create_booking(
         booking=booking,
         from_status="",
         to_status=Booking.Status.NEW,
-        changed_by=client,
+        changed_by=actor or client,
         comment="Запись создана.",
     )
 
     return booking
-
-
-def get_available_slots(*, master_id, service_ids, selected_date):
-    if selected_date < timezone.localdate():
-        return []
-    if selected_date > timezone.localdate() + timedelta(days=90):
-        return []
-    try:
-        master = Master.objects.get(pk=master_id)
-    except Master.DoesNotExist:
-        raise ValidationError({"master": "Мастер не найден."})
-
-    if not master.is_active:
-        return []
-
-    services = list(
-        Service.objects.filter(
-            id__in=service_ids,
-            is_active=True,
-        )
-    )
-
-    if len(services) != len(set(service_ids)):
-        raise ValidationError(
-            {"service_ids": "Одна или несколько услуг не найдены."}
-        )
-
-    total_duration, _, _ = calculate_services(master, services)
-
-    absence_exists = MasterAbsence.objects.filter(
-        master=master,
-        start_date__lte=selected_date,
-        end_date__gte=selected_date,
-    ).exists()
-
-    if absence_exists:
-        return []
-
-    schedule = WorkSchedule.objects.filter(
-        master=master,
-        weekday=selected_date.weekday(),
-        is_day_off=False,
-    ).first()
-
-    if schedule is None:
-        return []
-
-    active_workplaces = list(
-        Workplace.objects.filter(is_active=True)
-    )
-
-    compatible_workplaces = [
-        workplace
-        for workplace in active_workplaces
-        if all(
-            service.required_workplace_type == "any"
-            or service.required_workplace_type
-            == workplace.workplace_type
-            for service in services
-        )
-    ]
-
-    if not compatible_workplaces:
-        return []
-
-    shift_start = make_datetime(
-        selected_date,
-        schedule.start_time,
-    )
-    shift_end = make_datetime(
-        selected_date,
-        schedule.end_time,
-    )
-
-    existing_bookings = list(
-        Booking.objects.filter(
-            status__in=ACTIVE_BOOKING_STATUSES,
-            start_at__lt=shift_end,
-            end_at__gt=shift_start,
-        )
-    )
-
-    slots = []
-    current = shift_start
-    step = timedelta(minutes=15)
-    duration = timedelta(minutes=total_duration)
-
-    while current + duration <= shift_end:
-        slot_end = current + duration
-
-        master_busy = any(
-            booking.master_id == master.id
-            and booking.start_at < slot_end
-            and booking.end_at > current
-            for booking in existing_bookings
-        )
-
-        if not master_busy:
-            free_workplace = next(
-                (
-                    workplace
-                    for workplace in compatible_workplaces
-                    if not any(
-                        booking.workplace_id == workplace.id
-                        and booking.start_at < slot_end
-                        and booking.end_at > current
-                        for booking in existing_bookings
-                    )
-                ),
-                None,
-            )
-
-            if free_workplace is not None:
-                slots.append(
-                    {
-                        "start_at": current,
-                        "end_at": slot_end,
-                        "workplace_id": free_workplace.id,
-                        "workplace_name": free_workplace.name,
-                    }
-                )
-
-        current += step
-
-    return slots
-
-
-ALLOWED_STATUS_TRANSITIONS = {
-    Booking.Status.NEW: {
-        Booking.Status.CONFIRMED,
-        Booking.Status.CANCELLED,
-    },
-    Booking.Status.CONFIRMED: {
-        Booking.Status.IN_PROGRESS,
-        Booking.Status.CANCELLED,
-        Booking.Status.NO_SHOW,
-    },
-    Booking.Status.IN_PROGRESS: {
-        Booking.Status.DONE,
-    },
-    Booking.Status.DONE: set(),
-    Booking.Status.CANCELLED: set(),
-    Booking.Status.NO_SHOW: set(),
-}
-
-
-def validate_status_transition(old_status, new_status):
-    allowed_statuses = ALLOWED_STATUS_TRANSITIONS.get(
-        old_status,
-        set(),
-    )
-
-    if new_status not in allowed_statuses:
-        raise ValidationError(
-            {
-                "status": (
-                    f"Нельзя изменить статус "
-                    f"с «{old_status}» на «{new_status}»."
-                )
-            }
-        )
