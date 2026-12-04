@@ -4,7 +4,7 @@ import { salonTime } from '../utils/booking'
 export default function BookingSlots({
   slots, selectedSlot, selectSlot, loading, error, selectedDate, nextDay,
   canSearchNext, onSearchNext, searchingNext, searchError, nextDate, onSelectDate,
-  user, loginFrom, onConfirm, bookingLoading, bookingError,
+  user, loginFrom, onConfirm, bookingLoading, bookingError, summary,
 }) {
   if (!selectedDate) return null
 
@@ -59,6 +59,9 @@ export default function BookingSlots({
       )}
       {selectedSlot && (
         <div className="mt-6 rounded-xl bg-white p-4 ring-1 ring-[var(--color-sand)]">
+          <p className="mb-3 text-sm font-medium text-[var(--color-plum-deep)]">
+            {summary} · {salonTime(selectedSlot.start_at)}–{salonTime(selectedSlot.end_at)} (МСК)
+          </p>
           {!user ? (
             <Link to="/login" state={{ from: loginFrom }} className="font-semibold underline">
               Войти, чтобы записаться
